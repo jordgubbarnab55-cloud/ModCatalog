@@ -251,7 +251,7 @@
         line-height: 1.45;
         color: var(--fg2);
     }
-    .card:hover .info, .card:focus-visible .info, .card:has(a:focus-visible) .info { opacity: 0; }
+    .card:hover:has(.lov) .info, .card:focus-visible:has(.lov) .info, .card:has(.lov):has(a:focus-visible) .info { opacity: 0; }
     .card:hover .lov, .card:focus-visible .lov, .card:has(a:focus-visible) .lov { opacity: 1; transform: none; }
 
     /* Grid mode: the polaroid card — a 3:2 photo flush with the top and
@@ -1091,9 +1091,11 @@
             const gcount = h('div', 'gcount');
             gcount.innerHTML = DOWNLOAD_ICON + '<span></span>';
             media.appendChild(gcount);
-            const ov = h('div', 'gov');
-            ov.appendChild(h('div', 'gdesc', mod.description));
-            media.appendChild(ov);
+            if (mod.description) {
+                const ov = h('div', 'gov');
+                ov.appendChild(h('div', 'gdesc', mod.description));
+                media.appendChild(ov);
+            }
 
             const tm = h('div', 'tm');
             tm.append(h('div', 'title', mod.name), metaLine('meta', mod));
@@ -1155,10 +1157,12 @@
             dl.setAttribute('aria-hidden', 'true');
             return card;
         }
-        const lov = h('div', 'lov');
-        lov.setAttribute('aria-hidden', 'true');
-        lov.appendChild(h('div', 'ldesc', mod.description));
-        card.appendChild(lov);
+        if (mod.description) {
+            const lov = h('div', 'lov');
+            lov.setAttribute('aria-hidden', 'true');
+            lov.appendChild(h('div', 'ldesc', mod.description));
+            card.appendChild(lov);
+        }
         card.addEventListener('click', (e) => {
             if (!e.target.closest('.dlbtn')) openDetails(mod, card);
         });

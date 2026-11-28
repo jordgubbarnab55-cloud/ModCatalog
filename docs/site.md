@@ -120,8 +120,10 @@ The page mirrors the app.
 - Hovering or focusing a card (or its download link) fades the info column
   out under a dark blurred panel (`.lov`) that slides up 10 px over the cover
   and info column, not the button, and shows the description clamped to 3
-  lines (the panel is empty when there is none). The panel is `aria-hidden`
-  and is not built for the upload editor's preview card.
+  lines. The panel is `aria-hidden`, and it is not built for a mod without a
+  description (the info column then stays visible) or for the upload
+  editor's preview card. The grid card's description panel follows the same
+  rule; its caption still turns into the Download button on hover.
 - 2 cards per row, 1 on narrow screens, catalog order.
 
 ### Details lightbox (`ModDetailsDialog`)
