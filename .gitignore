@@ -17,3 +17,6 @@ AGENTS/
 # local scratch / tool caches
 .local/
 .wrangler/
+
+# plans stay local
+docs/plans/
