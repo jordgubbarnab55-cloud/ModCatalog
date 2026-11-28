@@ -145,6 +145,10 @@ test("placeholder: initial and colour", () => {
   assert.deepEqual(placeholder({ id: "Zebra", name: "x", accent: "#80112233" }), { initial: "X", color: "#11223380" });
   assert.equal(placeholder({ id: "Zebra", name: "x", accent: "blue" }).color, "#3F628C");
   assert.equal(placeholder({ id: "k", name: "ß" }).initial, "ß");
+  assert.equal(placeholder({ id: "k", name: "🔥 Fire Mod" }).initial, "🔥");
+  assert.equal(placeholder({ id: "k", name: "日本語" }).initial, "日");
+  assert.equal(placeholder({ id: "k", name: "\u{10428}x" }).initial, "\u{10400}");
+  assert.equal(placeholder({ id: "k", name: "\ud83d" }).initial, "\ud83d");
 });
 
 test("parseAccent", () => {

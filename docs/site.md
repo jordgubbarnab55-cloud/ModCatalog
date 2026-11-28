@@ -98,31 +98,42 @@ The page mirrors the app.
 
 - Adonis dark palette: window `#2A2B34`, card `#32323F` / hover `#3D3D4C`,
   foreground `#F0F0F0` (75% secondary), accent `#206BD4` / hover `#3C81E2`.
-- A 3:2 cover filling the card's height (about 133x89 in the ~90 px card
-  with a tag row, about 100x67 in the ~69 px card without one) over a
+- A 3:2 cover filling the card's height (120x80 in the 80 px card) over a
   letter placeholder (initial plus the catalog `accent`, else a colour
   hashed from the mod id).
-- Title 14 semibold; `author [• vVersion] [• [gameVersion]]`, each segment
-  only when non-empty (the app's `VersionMetaConverter`; same in the details
-  view); single-line description; then a single-line tag row (chips plus a
-  `+N` overflow chip, re-fit on resize with the grid cards' `fitTagCutoff`)
-  when the mod has tags.
-- A 68 px right column with a 44x44 solid-accent button (Lucide download,
-  20 px) that, on hover or focus, cross-fades the icon for the file size:
-  the value ceiled into binary units (e.g. 10 MB, 732 B), the number line
-  above the unit line, with the grid cards' 160 ms opacity fade and no
-  darkened panel. Beneath the button, the download count in short form with
-  a download icon (the grid card's chip as plain text, without its chip
-  styling); `0` until `downloads.json` provides a count.
+- Three rows spread over the card's height: title (14 semibold) at the top;
+  `author [• vVersion] [• [gameVersion]]` between (each segment only when
+  non-empty, the app's `VersionMetaConverter`; same in the details view;
+  lifted 3 px so it looks evenly spaced against the tag chips); a
+  single-line tag row at the bottom (chips plus a `+N` overflow chip, re-fit
+  on resize with the grid cards' `fitTagCutoff`), whose bottom edge lines up
+  with the download button's. A mod without tags keeps the row's height with
+  an invisible `.tag-spacer` chip, so cards do not jump. There is no
+  description line on the card.
+- A 68 px right column with a 44x56 solid-accent button (Lucide download,
+  20 px) with the download count in short form beneath the icon (white at
+  85%; `0` until `downloads.json` provides a count). On hover or focus the
+  icon and count cross-fade to the file size: the value ceiled into binary
+  units (e.g. 10 MB, 732 B), the number line above the unit line, with the
+  grid cards' 160 ms opacity fade and no darkened panel. The card is at
+  least 80 px high.
+- Hovering or focusing a card (or its download link) fades the info column
+  out under a dark blurred panel (`.lov`) that slides up 10 px over the cover
+  and info column, not the button, and shows the description clamped to 3
+  lines, or an italic "No description". The panel is `aria-hidden` and is not
+  built for the upload editor's preview card.
 - 2 cards per row, 1 on narrow screens, catalog order.
 
 ### Details lightbox (`ModDetailsDialog`)
 
-A card click (not the download button) opens a 720x240 panel: 240 cover,
-wrapped description, Tags chips, File and Size. Esc, scrim click or ✕ closes
-it and returns focus to the card. Below 760 px it stacks. It is a `modal.js`
-modal (`panelClass: "lbx"`), so it opens and closes with the same animation as
-the upload modals.
+A card click (not the download button) opens a 240 px high panel (about
+839 px wide): a cover at the cards' 3:2 ratio (about 357 px wide), wrapped
+description, Tags chips, File and Size. The title and author line are
+vertically centred in the header. The ratio lives in the `--cover-ratio` and
+`--cover-ratio-num` custom properties, which the cards and the panel share.
+Esc, scrim click or ✕ closes it and returns focus to the card. Below 760 px
+it stacks, with the cover at 3:2. It is a `modal.js` modal (`panelClass: "lbx"`), so it
+opens and closes with the same animation as the upload modals.
 
 ### Modal motion (`modal.js` `MOTION`)
 
@@ -167,7 +178,9 @@ reader of `downloads.json`: never throws, keeps `total`/`latest` only as
 non-negative integers) and `formatCount` (short count form: truncated, at
 most one decimal, `k`/`M` units). The first set are ports of the app's
 `CatalogParser`, `TagCatalog.Sanitize`, `ByteFormat`, `SingleLineConverter`,
-`PlaceholderAccent` and `FilterViewModel.Matches`. The placeholder colour
+`PlaceholderAccent` and `FilterViewModel.Matches`. `placeholder` takes the
+name's first code point (not UTF-16 code unit) as the initial, so emoji and
+other astral characters show whole. The placeholder colour
 vectors in `worker/test/catalog-lib.test.js` are the ones recorded in the
 app's `PlaceholderAccentTests`.
 

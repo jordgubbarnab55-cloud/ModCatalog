@@ -87,9 +87,11 @@
     @media (max-width: 560px) { .grid.gridmode { grid-template-columns: 1fr; } }
     .empty { grid-column: 1 / -1; color: var(--fg2); font-size: 13px; margin: 8px 0; }
 
-    /* Card: a 3:2 cover filling the card's height, info (with an optional
-       tag row) drives the height, download column */
+    /* Card: a 3:2 cover filling the card's height; title, author and tag
+       rows; the download column drives the minimum height */
+    :root { --cover-ratio: 3 / 2; --cover-ratio-num: 1.5; }
     .card {
+        position: relative;
         display: grid;
         grid-template-columns: auto 1fr auto;
         align-items: center;
@@ -108,7 +110,7 @@
     .cover {
         position: relative;
         height: 100%;
-        aspect-ratio: 3 / 2;
+        aspect-ratio: var(--cover-ratio);
         border-radius: 4px;
         overflow: hidden;
         flex: none;
@@ -130,14 +132,20 @@
         height: 100%;
         object-fit: cover;
     }
+    /* The tag row's bottom edge lands on the download button's bottom edge
+       (the bottom margin equals .dl's). The author line is lifted 3px because
+       a tag's text sits about 3px inside its visible edge. */
     .info {
-        align-self: start;
+        align-self: stretch;
         min-width: 0;
-        margin: 6px 0 6px 12px;
+        margin: 6px 0 12px 12px;
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
         gap: 2px;
+        transition: opacity 160ms ease;
     }
+    .info .meta { position: relative; top: -3px; }
     .title {
         font-size: 14px;
         font-weight: 600;
@@ -153,21 +161,12 @@
         text-overflow: ellipsis;
     }
     .meta > span + span { margin-left: 6px; }
-    .desc {
-        font-size: 12px;
-        color: var(--fg2);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
     .ltags {
         display: flex;
         flex-wrap: nowrap;
         overflow: hidden;
     }
-    /* The stack hugs the column's right edge and sizes to max(button,
-       count): the count centers under the button, and when wider grows
-       left only. */
+    .tag-spacer { visibility: hidden; }
     .dl {
         width: 68px;
         margin: 12px 12px 12px 0;
@@ -175,29 +174,34 @@
         flex-direction: column;
         align-items: flex-end;
     }
-    .dlstack {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
     .dlbtn {
         align-self: flex-end;
         position: relative;
         width: 44px;
-        height: 44px;
+        height: 56px;
         display: flex;
+        flex-direction: column;
+        gap: 3px;
         align-items: center;
         justify-content: center;
         background: var(--accent);
         border-radius: 3px;
         color: #fff;
+        text-decoration: none;
         cursor: pointer;
     }
     .dlbtn:hover { background: var(--accent-hover); }
     .dlbtn:active { background: var(--accent-active); }
-    /* On hover the icon cross-fades to the size: the number over the unit,
-       fading in like the grid card's description (no darkened panel). */
+    /* The icon sits over the download count; on hover both cross-fade to the
+       size: the number over the unit, fading in like the grid card's
+       description (no darkened panel). */
     .dlbtn svg { width: 20px; height: 20px; transition: opacity 160ms ease; }
+    .dlbtn .dlcount {
+        font-size: 11px;
+        line-height: 1;
+        color: rgba(255, 255, 255, 0.85);
+        transition: opacity 160ms ease;
+    }
     .dlbtn .dlsize {
         position: absolute;
         inset: 0;
@@ -212,18 +216,44 @@
     }
     .dlbtn .dlsize .num { font-size: 14px; font-weight: 600; }
     .dlbtn .dlsize .unit { font-size: 10px; }
-    .dlbtn:hover svg, .dlbtn:focus-visible svg { opacity: 0; }
+    .dlbtn:hover svg, .dlbtn:focus-visible svg,
+    .dlbtn:hover .dlcount, .dlbtn:focus-visible .dlcount { opacity: 0; }
     .dlbtn:hover .dlsize, .dlbtn:focus-visible .dlsize { opacity: 1; }
-    .dcount {
-        align-self: center;
+
+    /* List card hover: a dark blurred panel over the cover and info column
+       (not the download button) fades in sliding up 10px, like the grid
+       card's overlay. The box-shadow fills the strip above the panel while it
+       slides; .card's overflow clips it at rest. */
+    .lov {
+        position: absolute;
+        left: 0; top: 0; bottom: 0;
+        right: 68px;
+        padding: 12px 14px;
         display: flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 11px;
-        color: var(--fg2);
-        white-space: nowrap;
+        flex-direction: column;
+        justify-content: center;
+        background-color: rgba(38, 38, 48, 0.9);
+        border-radius: 4px;
+        box-shadow: 0 -10px 0 rgba(38, 38, 48, 0.9);
+        backdrop-filter: blur(6px);
+        opacity: 0;
+        transform: translateY(10px);
+        transition: opacity 160ms, transform 160ms;
+        pointer-events: none;
     }
-    .dcount svg { width: 12px; height: 12px; }
+    .ldesc {
+        min-height: 0;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--fg2);
+    }
+    .ldesc.none { font-style: italic; color: var(--fg3); }
+    .card:hover .info, .card:focus-visible .info, .card:has(a:focus-visible) .info { opacity: 0; }
+    .card:hover .lov, .card:focus-visible .lov, .card:has(a:focus-visible) .lov { opacity: 1; transform: none; }
 
     /* Grid mode: the polaroid card — a 3:2 photo flush with the top and
        sides, caption underneath. On hover a darkened, blurred panel slides in
@@ -341,10 +371,10 @@
     .card.grid:hover .gov, .card.grid:focus-visible .gov, .card.grid:has(a:focus-visible) .gov { opacity: 1; transform: none; }
     .card.grid:hover .gdlbtn, .card.grid:focus-visible .gdlbtn, .card.grid:has(a:focus-visible) .gdlbtn { opacity: 1; pointer-events: auto; }
     @media (prefers-reduced-motion: reduce) {
-        .card.grid .gcap, .card.grid .gov, .card.grid .gdlbtn, .dlbtn svg, .dlbtn .dlsize { transition: none; }
+        .card.grid .gcap, .card.grid .gov, .card.grid .gdlbtn, .dlbtn svg, .dlbtn .dlsize, .dlbtn .dlcount, .info, .lov { transition: none; }
     }
 
-    /* Details lightbox: 720x240 panel, 240 cover */
+    /* Details lightbox: a 240px-high panel, the cover at the cards' 3:2 ratio */
     .scrim, .scrim-out {
         position: fixed;
         inset: 0;
@@ -359,12 +389,13 @@
     .scrim-out { pointer-events: none; }
     .lbx {
         position: relative;
-        width: 720px;
+        width: calc(238px * var(--cover-ratio-num) + 482px);
+        max-width: 100%;
         height: 240px;
         flex: none;
         margin: auto;
         display: grid;
-        grid-template-columns: 240px minmax(0, 1fr);
+        grid-template-columns: calc(238px * var(--cover-ratio-num)) minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) auto;
         background: var(--layer2);
         border: 1px solid var(--layer2-border);
@@ -380,7 +411,7 @@
     .lbx-cover .letter { font-size: 72px; }
     .lbx-head {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 12px;
         margin: 20px 48px 0 20px;
     }
@@ -446,7 +477,7 @@
     .lbx-close:focus-visible { outline: 2px solid var(--accent); }
     @media (max-width: 760px) {
         .lbx { width: 100%; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; }
-        .lbx-cover { grid-row: auto; height: 200px; }
+        .lbx-cover { grid-row: auto; aspect-ratio: var(--cover-ratio); }
         .lbx-head { margin: 16px 48px 0 16px; flex-wrap: wrap; row-gap: 2px; }
         .lbx-desc { margin: 12px 16px; }
         .lbx-foot { margin: 8px 16px 16px; }
@@ -872,7 +903,7 @@
 </div>
 <script type="module">
     import {
-        parseCatalog, sanitizeTags, formatBytes, singleLine, metaParts,
+        parseCatalog, sanitizeTags, formatBytes, metaParts,
         fileNameOf, placeholder, matches, catalogTitle, fitTagCutoff,
         parseDownloads, formatCount,
     } from './catalog-lib.js';
@@ -916,17 +947,17 @@
     function applyDownloads() {
         if (downloadsMap === null) return;
         for (const { mod, card } of entries) {
-            // gcount: the grid card's chip (hidden without a count); dcount:
-            // the list card's text (shows 0)
+            // gcount: the grid card's chip (hidden without a count); dlcount:
+            // the list card's button text (shows 0)
             const gcount = card.querySelector('.gcount');
-            const dcount = card.querySelector('.dcount');
-            if (!gcount && !dcount) continue;
+            const dlcount = card.querySelector('.dlcount');
+            if (!gcount && !dlcount) continue;
             const entry = downloadsMap.get(mod.id);
             if (gcount) {
                 gcount.hidden = !entry;
                 if (entry) gcount.querySelector('span').textContent = formatCount(entry.total);
             }
-            if (dcount) dcount.querySelector('span').textContent = entry ? formatCount(entry.total) : "0";
+            if (dlcount) dlcount.textContent = entry ? formatCount(entry.total) : "0";
         }
     }
     async function loadDownloads() {
@@ -965,7 +996,7 @@
             const twrap = card.querySelector('.gtags, .ltags');
             if (!twrap) continue;
             const plus = twrap.querySelector('.plus');
-            const chips = [...twrap.querySelectorAll('span:not(.plus)')];
+            const chips = [...twrap.querySelectorAll('span:not(.plus):not(.tag-spacer)')];
             if (chips.length === 0) { plus.hidden = true; continue; }
             chips.forEach((c) => { c.hidden = false; });
             plus.hidden = false;   // measurable
@@ -1098,15 +1129,18 @@
         }
 
         const info = h('div', 'info');
-        info.append(h('div', 'title', mod.name), metaLine('meta', mod), h('div', 'desc', singleLine(mod.description)));
-        if (mod.tags.length > 0) {
-            const lt = h('div', 'ltags');
-            for (const tag of mod.tags) lt.appendChild(h('span', 'tag', tag));
-            const plus = h('span', 'tag plus');
-            plus.hidden = true;
-            lt.appendChild(plus);
-            info.appendChild(lt);
+        info.append(h('div', 'title', mod.name), metaLine('meta', mod));
+        const lt = h('div', 'ltags');
+        for (const tag of mod.tags) lt.appendChild(h('span', 'tag', tag));
+        if (mod.tags.length === 0) {
+            const spacer = h('span', 'tag tag-spacer', '\u00a0');
+            spacer.setAttribute('aria-hidden', 'true');
+            lt.appendChild(spacer);
         }
+        const plus = h('span', 'tag plus');
+        plus.hidden = true;
+        lt.appendChild(plus);
+        info.appendChild(lt);
 
         const dl = h('a', 'dlbtn');
         dl.href = mod.file;
@@ -1114,15 +1148,9 @@
         dl.title = t('catalog.downloadTitle', { name: mod.name });
         dl.setAttribute('aria-label', t('catalog.downloadTitle', { name: mod.name }));
         const [num, unit] = hoverSizeParts(mod.size);
-        dl.innerHTML = DOWNLOAD_ICON + `<span class="dlsize"><span class="num">${num}</span><span class="unit">${unit}</span></span>`;
-        // The download count, as icon plus text (the grid card shows the
-        // same pair in a chip); 0 until downloads.json provides a count.
-        const count = h('div', 'dcount');
-        count.innerHTML = DOWNLOAD_ICON + '<span>0</span>';
-        const stack = h('div', 'dlstack');
-        stack.append(dl, count);
+        dl.innerHTML = DOWNLOAD_ICON + `<span class="dlcount">0</span><span class="dlsize"><span class="num">${num}</span><span class="unit">${unit}</span></span>`;
         const right = h('div', 'dl');
-        right.appendChild(stack);
+        right.appendChild(dl);
 
         card.append(coverBox('cover', mod), info, right);
         if (preview) {
@@ -1131,6 +1159,10 @@
             dl.setAttribute('aria-hidden', 'true');
             return card;
         }
+        const lov = h('div', 'lov');
+        lov.setAttribute('aria-hidden', 'true');
+        lov.appendChild(h('div', mod.description ? 'ldesc' : 'ldesc none', mod.description || t('catalog.noDescription')));
+        card.appendChild(lov);
         card.addEventListener('click', (e) => {
             if (!e.target.closest('.dlbtn')) openDetails(mod, card);
         });

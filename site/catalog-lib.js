@@ -329,13 +329,14 @@ export function accentFor(key) {
   return `#${hslToRgb((h % 360) / 360, 0.55, 0.55).map(hex2).join("")}`;
 }
 
-/** The letter placeholder: the name's first char upper-cased, on the catalog accent or the hashed colour. */
+/** The letter placeholder: the name's first code point upper-cased, on the catalog accent or the hashed colour. */
 export function placeholder(mod) {
   const name = mod.name ?? "";
   let initial = "?";
   if (name.length > 0) {
-    const up = name[0].toUpperCase();
-    initial = up.length === 1 ? up : name[0];
+    const first = String.fromCodePoint(name.codePointAt(0));
+    const up = first.toUpperCase();
+    initial = [...up].length === 1 ? up : first;
   }
   return { initial, color: parseAccent(mod.accent) ?? accentFor(mod.id ?? "") };
 }
