@@ -11,6 +11,24 @@ Source: `src/index.js` (routing, `/discord`, `/upload`, `/uploads/results`,
 daily upload quota), `src/ephemeral.js` (self-deleting Discord replies),
 `src/uploads.js` (the D1 upload status behind the status button).
 
+## Wording
+
+Every text the bot sends (the ephemeral replies, the link-button label, the
+status reply, the #mods message and its button labels, the `/token` command
+description, and the forum and rejection text of `build.py announce`) lives
+in `bot-text.json` at the repo root, grouped as `commands`, `mods_message`,
+`replies`, `status`, `forum` and `rejections`. Each message is one string
+with `{name}` placeholders (`{{` and `}}` are literal braces); multi-line
+messages use `\n`. `src/text.js` fills them and throws on a missing key or
+value; the Worker bundles the file through `src/messages.js`, the scripts
+read it through `scripts/bot-text.mjs`. User-controlled values are cleaned in
+code before substitution. API error strings and logs are not part of it.
+
+Editing `bot-text.json` takes effect as follows: Worker replies after a
+Worker deploy; the #mods message and its buttons after running the "Post
+#mods message" workflow in edit mode; forum and rejection text on the next
+inbox run.
+
 ## `POST /discord`
 
 The Interactions endpoint (slash commands over HTTPS; there is no gateway or

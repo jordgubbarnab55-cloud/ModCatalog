@@ -1,11 +1,13 @@
 // Reads the .utoc of a package zip without reading the whole zip: only the
 // tail (End Of Central Directory), the central directory and the chosen
 // member are sliced out of the File. Prefill only — the server is the
-// authority on the package. Pure and dependency-free (`Blob.slice` +
-// `DecompressionStream('deflate-raw')`), so `node --test` covers it
+// authority on the package. Pure and DOM-free (`Blob.slice` +
+// `DecompressionStream('deflate-raw')`; wording from text.js), so `node --test` covers it
 // (worker/test/zip-lib.test.js). The package-shape rule is
 // mod-contract/package-spec.md (the same rule build.py classify_members
 // enforces).
+
+import { t } from "./text-lib.js";
 
 const EOCD_SIG = 0x06054b50;
 const EOCD_MIN = 22;
@@ -63,9 +65,9 @@ export function classifyMembers(names) {
 /** The text shown for a non-ok `classifyMembers` result. */
 export function shapeProblem(result) {
   return {
-    "unsafe-path": "The zip has a member with an unsafe path.",
-    "multiple-sets": "The zip holds more than one .utoc/.ucas/.pak set — one mod per package.",
-    "incomplete": "The zip has no complete .utoc/.ucas/.pak set sharing one name.",
+    "unsafe-path": t("zip.unsafePath"),
+    "multiple-sets": t("zip.multipleSets"),
+    "incomplete": t("zip.incompleteSet"),
   }[result] ?? null;
 }
 
@@ -80,7 +82,7 @@ const u64 = (view, off) => Number(view.getBigUint64(off, true));
 
 /** The end of central directory: { entries, cdSize, cdOffset }, ZIP64-aware. */
 async function readEocd(blob) {
-  if (blob.size < EOCD_MIN) throw new ZipError("not a zip file");
+  if (blob.size < EOCD_MIN) throw new ZipError(t("zip.notAZip"));
   const tailStart = Math.max(0, blob.size - (EOCD_MIN + MAX_COMMENT));
   const tail = await bytesAt(blob, tailStart, blob.size);
   const view = dv(tail);
@@ -91,21 +93,21 @@ async function readEocd(blob) {
       break;
     }
   }
-  if (pos < 0) throw new ZipError("not a zip file");
+  if (pos < 0) throw new ZipError(t("zip.notAZip"));
   let entries = view.getUint16(pos + 10, true);
   let cdSize = view.getUint32(pos + 12, true);
   let cdOffset = view.getUint32(pos + 16, true);
 
   if (entries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
     const locatorAt = tailStart + pos - 20;
-    if (locatorAt < 0) throw new ZipError("the ZIP64 end of central directory is missing");
+    if (locatorAt < 0) throw new ZipError(t("zip.zip64Missing"));
     const locator = await bytesAt(blob, locatorAt, locatorAt + 20);
-    if (dv(locator).getUint32(0, true) !== ZIP64_LOCATOR_SIG) throw new ZipError("the ZIP64 locator is missing");
+    if (dv(locator).getUint32(0, true) !== ZIP64_LOCATOR_SIG) throw new ZipError(t("zip.zip64LocatorMissing"));
     const zip64At = u64(dv(locator), 8);
-    if (zip64At + 56 > blob.size) throw new ZipError("the ZIP64 end of central directory is out of range");
+    if (zip64At + 56 > blob.size) throw new ZipError(t("zip.zip64OutOfRange"));
     const rec = await bytesAt(blob, zip64At, zip64At + 56);
     const rv = dv(rec);
-    if (rv.getUint32(0, true) !== ZIP64_EOCD_SIG) throw new ZipError("the ZIP64 end of central directory is corrupt");
+    if (rv.getUint32(0, true) !== ZIP64_EOCD_SIG) throw new ZipError(t("zip.zip64Corrupt"));
     entries = u64(rv, 32);
     cdSize = u64(rv, 40);
     cdOffset = u64(rv, 48);
@@ -116,14 +118,14 @@ async function readEocd(blob) {
 /** The central directory entries: [{ name, flags, method, compressedSize, size, offset }]. */
 export async function readZipEntries(blob) {
   const { entries, cdSize, cdOffset } = await readEocd(blob);
-  if (cdSize > MAX_CENTRAL_DIRECTORY || cdOffset + cdSize > blob.size) throw new ZipError("the zip's central directory is corrupt");
+  if (cdSize > MAX_CENTRAL_DIRECTORY || cdOffset + cdSize > blob.size) throw new ZipError(t("zip.centralDirectoryCorrupt"));
   const cd = await bytesAt(blob, cdOffset, cdOffset + cdSize);
   const view = dv(cd);
   const decoder = new TextDecoder("utf-8");
   const out = [];
   let p = 0;
   while (out.length < entries) {
-    if (p + 46 > cd.length || view.getUint32(p, true) !== CEN_SIG) throw new ZipError("the zip's central directory is corrupt");
+    if (p + 46 > cd.length || view.getUint32(p, true) !== CEN_SIG) throw new ZipError(t("zip.centralDirectoryCorrupt"));
     const flags = view.getUint16(p + 8, true);
     const method = view.getUint16(p + 10, true);
     let compressedSize = view.getUint32(p + 20, true);
@@ -132,7 +134,7 @@ export async function readZipEntries(blob) {
     const extraLen = view.getUint16(p + 30, true);
     const commentLen = view.getUint16(p + 32, true);
     let offset = view.getUint32(p + 42, true);
-    if (p + 46 + nameLen + extraLen + commentLen > cd.length) throw new ZipError("the zip's central directory is corrupt");
+    if (p + 46 + nameLen + extraLen + commentLen > cd.length) throw new ZipError(t("zip.centralDirectoryCorrupt"));
     const name = decoder.decode(cd.subarray(p + 46, p + 46 + nameLen));
     for (let e = p + 46 + nameLen, end = e + extraLen; e + 4 <= end;) {
       const id = view.getUint16(e, true);
@@ -158,14 +160,14 @@ async function inflateRaw(bytes) {
 
 /** One member's bytes (stored or deflated); reads only its local header + data. */
 export async function readZipMember(blob, entry) {
-  if (entry.flags & 1) throw new ZipError(`“${entry.name}” is encrypted`);
+  if (entry.flags & 1) throw new ZipError(t("zip.memberEncrypted", { name: entry.name }));
   if (entry.size > MAX_UTOC_BYTES || entry.compressedSize > MAX_UTOC_BYTES)
-    throw new ZipError(`“${entry.name}” is too large to read here`);
-  if (entry.offset + 30 > blob.size) throw new ZipError("the zip is truncated");
+    throw new ZipError(t("zip.memberTooLarge", { name: entry.name }));
+  if (entry.offset + 30 > blob.size) throw new ZipError(t("zip.truncated"));
   const local = dv(await bytesAt(blob, entry.offset, entry.offset + 30));
-  if (local.getUint32(0, true) !== LOC_SIG) throw new ZipError("the zip's local header is corrupt");
+  if (local.getUint32(0, true) !== LOC_SIG) throw new ZipError(t("zip.localHeaderCorrupt"));
   const start = entry.offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
-  if (start + entry.compressedSize > blob.size) throw new ZipError("the zip is truncated");
+  if (start + entry.compressedSize > blob.size) throw new ZipError(t("zip.truncated"));
   const raw = await bytesAt(blob, start, start + entry.compressedSize);
   let data;
   if (entry.method === 0) data = raw;
@@ -173,10 +175,10 @@ export async function readZipMember(blob, entry) {
     try {
       data = await inflateRaw(raw);
     } catch {
-      throw new ZipError(`“${entry.name}” could not be decompressed`);
+      throw new ZipError(t("zip.memberUndecompressable", { name: entry.name }));
     }
-  } else throw new ZipError(`“${entry.name}” uses an unsupported compression method (${entry.method})`);
-  if (data.length !== entry.size) throw new ZipError(`“${entry.name}” does not match its recorded size`);
+  } else throw new ZipError(t("zip.memberUnsupportedMethod", { name: entry.name, method: entry.method }));
+  if (data.length !== entry.size) throw new ZipError(t("zip.memberSizeMismatch", { name: entry.name }));
   return data;
 }
 

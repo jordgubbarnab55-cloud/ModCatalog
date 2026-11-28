@@ -19,6 +19,7 @@ import {
 import { readUtocFromZip, shapeProblem, ZipError, MAX_UTOC_BYTES } from "./zip-lib.js";
 import { readTrailer, parseTocHeader, TrailerError, TOC_SUPPORTED_VERSION } from "./trailer.js";
 import { sanitizeTags, formatBytes, metaParts, placeholder } from "./catalog-lib.js";
+import { t, plural } from "./text-lib.js";
 
 const TOKEN_KEY = "modcatalog.uploadToken";
 const FLAG_ONDEMAND = 0x10;
@@ -63,12 +64,12 @@ function tocProblem(bytes) {
   try {
     header = parseTocHeader(bytes);
   } catch (e) {
-    if (e instanceof TrailerError) return `That .utoc is not a valid UE container table (${e.message}).`;
+    if (e instanceof TrailerError) return t("package.tocInvalid", { detail: e.message });
     throw e;
   }
   if (header.version !== TOC_SUPPORTED_VERSION)
-    return `That .utoc is TOC version ${header.version}; the catalog accepts version ${TOC_SUPPORTED_VERSION} (UE 5.6) only.`;
-  if (header.flags & FLAG_ONDEMAND) return "OnDemand containers cannot be uploaded to the catalog.";
+    return t("package.tocVersion", { version: header.version, supported: TOC_SUPPORTED_VERSION });
+  if (header.flags & FLAG_ONDEMAND) return t("package.tocOnDemand");
   return null;
 }
 
@@ -81,14 +82,14 @@ async function analyze(selection, files, vocabulary) {
     try {
       read = await readUtocFromZip(files[0]);
     } catch (e) {
-      if (e instanceof ZipError) return { error: `That file is not a readable zip (${e.message}).` };
+      if (e instanceof ZipError) return { error: t("package.notReadableZip", { detail: e.message }) };
       throw e;
     }
     if (read.shape.result !== "ok") return { error: shapeProblem(read.shape.result) };
     utoc = read.utoc;
   } else {
     const file = byName.get(selection.utocName);
-    if (file.size > MAX_UTOC_BYTES) return { error: `${file.name} is too large to read in the browser.` };
+    if (file.size > MAX_UTOC_BYTES) return { error: t("package.tocTooLarge", { name: file.name }) };
     utoc = new Uint8Array(await file.arrayBuffer());
   }
   const problem = tocProblem(utoc);
@@ -100,7 +101,7 @@ async function analyze(selection, files, vocabulary) {
     meta = readTrailer(utoc).trailer?.meta ?? null;
   } catch (e) {
     if (!(e instanceof TrailerError)) throw e;
-    notes.push({ kind: "warn", text: `The package's metadata could not be read (${e.kind}); the form starts empty.` });
+    notes.push({ kind: "warn", text: t("package.trailerUnreadable", { kind: e.kind }) });
   }
   if (!meta) {
     return {
@@ -110,7 +111,7 @@ async function analyze(selection, files, vocabulary) {
     };
   }
   const { kept, dropped } = sanitizeTags(meta.tags, vocabulary);
-  if (dropped.length > 0) notes.push({ kind: "info", text: `These tags aren't part of the catalog and won't be used: ${dropped.join(", ")}.` });
+  if (dropped.length > 0) notes.push({ kind: "info", text: t("package.tagsDropped", { tags: dropped.join(", ") }) });
   return {
     byName,
     notes,
@@ -145,12 +146,12 @@ export function createUploadFlow(ctx) {
   }
 
   function notConfigured(opener) {
-    const m = openModal({ label: "Upload", returnFocus: opener });
+    const m = openModal({ label: t("notConfigured.label"), returnFocus: opener });
     m.panel.append(
-      el("h2", "", "Upload is not configured yet"),
-      el("p", "", "Uploads aren't available yet. Please check back later."));
+      el("h2", "", t("notConfigured.heading")),
+      el("p", "", t("notConfigured.body")));
     const actions = el("div", "actions");
-    const ok = el("button", "btn primary", "Close");
+    const ok = el("button", "btn primary", t("common.close"));
     ok.type = "button";
     ok.addEventListener("click", () => m.close());
     actions.appendChild(ok);
@@ -211,8 +212,8 @@ export function createUploadFlow(ctx) {
     /** Redeems the Discord link's code (the single-use burn): the web token
      *  replaces the stored one and the flow continues signed in. */
     async stepLogin() {
-      const m = this.open("Signing you in", "small");
-      m.panel.append(el("h2", "", "Signing you in…"));
+      const m = this.open(t("login.label"), "small");
+      m.panel.append(el("h2", "", t("login.heading")));
       this.show(m);
       const result = await redeemCode(authUrl(ctx.uploadUrl(), "redeem"), this.loginCode);
       if (this.ended) return;
@@ -230,7 +231,7 @@ export function createUploadFlow(ctx) {
       this.loginCode = null;
       // the link is dead (unknown/expired/used): the stored token wins, if any
       if (tokenStore.get()) {
-        this.linkNote = "Your Discord link is no longer valid, so this browser's saved sign-in is used instead.";
+        this.linkNote = t("login.deadLinkNote");
         this.stepCheck();
       } else {
         this.stepLinkDead(result.message);
@@ -239,19 +240,19 @@ export function createUploadFlow(ctx) {
 
     /** The link is dead and there is no stored token: explain, offer a token. */
     stepLinkDead(message) {
-      const m = this.open("Link no longer valid", "small");
+      const m = this.open(t("login.deadLabel"), "small");
       m.panel.append(
-        el("h2", "", "This link has expired or was already used"),
-        el("p", "", "Click the upload button in Discord again to get a fresh link."));
+        el("h2", "", t("login.deadHeading")),
+        el("p", "", t("login.deadBody")));
       const actions = el("div", "actions");
-      const paste = el("button", "btn", "Paste a token instead");
+      const paste = el("button", "btn", t("login.pasteToken"));
       paste.type = "button";
       paste.addEventListener("click", () => {
         tokenStore.clear();
         this.identity = null;
         this.stepToken();
       });
-      const close = el("button", "btn primary", "Close");
+      const close = el("button", "btn primary", t("common.close"));
       close.type = "button";
       close.addEventListener("click", () => this.end());
       actions.append(paste, close);
@@ -264,9 +265,9 @@ export function createUploadFlow(ctx) {
      *  may have burned the code anyway, in which case the retry comes back
      *  'used' and the dead-link path applies. */
     stepLinkFailed(message) {
-      const m = this.open("Sign-in failed", "small");
-      m.panel.append(el("h2", "", "Could not sign you in"), el("p", "upload-status err", message));
-      const retryBtn = el("button", "btn primary", "Try again");
+      const m = this.open(t("login.failedLabel"), "small");
+      m.panel.append(el("h2", "", t("login.failedHeading")), el("p", "upload-status err", message));
+      const retryBtn = el("button", "btn primary", t("common.tryAgain"));
       retryBtn.type = "button";
       retryBtn.addEventListener("click", () => this.stepLogin());
       const actions = el("div", "actions");
@@ -278,8 +279,8 @@ export function createUploadFlow(ctx) {
 
     /** Validates the stored token; a rejected one is dropped and asked for again. */
     async stepCheck() {
-      const m = this.open("Checking your token", "small");
-      m.panel.append(el("h2", "", "Checking your token…"));
+      const m = this.open(t("check.label"), "small");
+      m.panel.append(el("h2", "", t("check.heading")));
       this.show(m);
       const result = await checkToken(whoamiUrl(ctx.uploadUrl()), tokenStore.get());
       if (this.ended) return;
@@ -295,9 +296,9 @@ export function createUploadFlow(ctx) {
     }
 
     stepCheckFailed(message) {
-      const m = this.open("Token check failed", "small");
-      m.panel.append(el("h2", "", "Could not check your token"), el("p", "upload-status err", message));
-      const retry = el("button", "btn primary", "Try again");
+      const m = this.open(t("check.failedLabel"), "small");
+      m.panel.append(el("h2", "", t("check.failedHeading")), el("p", "upload-status err", message));
+      const retry = el("button", "btn primary", t("common.tryAgain"));
       retry.type = "button";
       retry.addEventListener("click", () => this.stepCheck());
       const actions = el("div", "actions");
@@ -327,10 +328,10 @@ export function createUploadFlow(ctx) {
       const mods = await this.mods;
       if (this.ended) return;
       const own = ownMods(mods, this.identity.discordId);
-      const m = this.open("Upload or update", "");
+      const m = this.open(t("choice.label"), "");
       m.panel.append(
-        el("h2", "", "What would you like to do?"),
-        el("p", "", `Signed in as ${this.identity.username}.`));
+        el("h2", "", t("choice.heading")),
+        el("p", "", t("choice.signedIn", { username: this.identity.username })));
       if (this.linkNote) m.panel.appendChild(el("p", "", this.linkNote));
 
       const option = (title, detail) => {
@@ -339,11 +340,11 @@ export function createUploadFlow(ctx) {
         b.append(el("strong", "", title), el("span", "", detail));
         return b;
       };
-      const upload = option("Upload a new mod", "Publish a mod that is not in the catalog yet.");
+      const upload = option(t("choice.uploadTitle"), t("choice.uploadDetail"));
       upload.addEventListener("click", () => this.choose("upload"));
-      const update = option("Update a mod", own.length > 0
-        ? `Publish a new version of one of your ${own.length} mod${own.length === 1 ? "" : "s"}.`
-        : "Publish a new version of a mod you uploaded.");
+      const update = option(t("choice.updateTitle"), own.length > 0
+        ? t(plural(own.length, "choice.updateDetail"), { count: own.length })
+        : t("choice.updateDetailNone"));
       const cell = el("div", "choice-cell");
       cell.appendChild(update);
       if (own.length === 0) {
@@ -380,22 +381,22 @@ export function createUploadFlow(ctx) {
     async stepPicker(own = null) {
       if (!own) own = ownMods(await this.mods, this.identity.discordId);
       if (this.ended) return;
-      const m = this.open("Choose the mod to update", "");
+      const m = this.open(t("picker.label"), "");
       m.panel.append(
-        el("h2", "", "Choose the mod to update"),
-        el("p", "", "You can change the files and metadata, except for the identifier."));
+        el("h2", "", t("picker.heading")),
+        el("p", "", t("picker.hint")));
       const search = el("input", "input");
       search.type = "search";
-      search.placeholder = "Search your mods…";
+      search.placeholder = t("picker.searchPlaceholder");
       search.autocomplete = "off";
       search.spellcheck = false;
-      search.setAttribute("aria-label", "Search your mods");
+      search.setAttribute("aria-label", t("picker.searchLabel"));
       const list = el("div", "pick-list");
       list.id = "pick-list";
       list.setAttribute("role", "group");
-      list.setAttribute("aria-label", "Your mods");
+      list.setAttribute("aria-label", t("picker.listLabel"));
       search.setAttribute("aria-controls", list.id);
-      const empty = el("p", "pick-empty", "No mods match");
+      const empty = el("p", "pick-empty", t("picker.noMatches"));
       empty.hidden = true;
       const count = el("p", "pick-count");
       count.setAttribute("aria-live", "polite");
@@ -416,12 +417,14 @@ export function createUploadFlow(ctx) {
           img.addEventListener("error", () => img.remove());
           thumb.appendChild(img);
         }
-        const meta = metaParts({ ...mod, author: "" }).slice(1).join(" ").replace(/^• /, "");
+        const meta = metaParts({ ...mod, author: "" }).slice(2).join(" ");
         const text = el("span", "pick-text");
-        text.append(el("span", "pick-name", mod.name), el("span", "pick-meta", meta || "no version"),
+        text.append(el("span", "pick-name", mod.name), el("span", "pick-meta", meta || t("picker.noVersion")),
           el("span", "pick-id", mod.id));
         row.append(thumb, text);
-        row.setAttribute("aria-label", `${mod.name}${mod.version ? `, v${mod.version}` : ""}, ${mod.id}`);
+        row.setAttribute("aria-label", mod.version
+          ? t("picker.rowLabelWithVersion", { name: mod.name, version: mod.version, id: mod.id })
+          : t("picker.rowLabel", { name: mod.name, id: mod.id }));
         row.addEventListener("click", () => this.pick(mod));
         list.appendChild(row);
         return { mod, row };
@@ -432,8 +435,8 @@ export function createUploadFlow(ctx) {
         for (const { mod, row } of rows) row.hidden = !shown.has(mod);
         empty.hidden = shown.size > 0;
         count.textContent = search.value.trim()
-          ? `${shown.size} of ${own.length} shown`
-          : `${own.length} mod${own.length === 1 ? "" : "s"}`;
+          ? t("picker.countFiltered", { shown: shown.size, total: own.length })
+          : t(plural(own.length, "picker.count"), { count: own.length });
       };
       search.addEventListener("input", filter);
       search.addEventListener("keydown", (e) => {
@@ -461,7 +464,7 @@ export function createUploadFlow(ctx) {
           next.scrollIntoView?.({ block: "nearest" });
         }
       });
-      const back = el("button", "btn", "Back");
+      const back = el("button", "btn", t("common.back"));
       back.type = "button";
       back.addEventListener("click", () => {
         this.mode = null;
@@ -484,7 +487,7 @@ export function createUploadFlow(ctx) {
     }
 
     differentToken() {
-      const link = el("button", "linkbtn", "Use a different account");
+      const link = el("button", "linkbtn", t("common.differentAccount"));
       link.type = "button";
       link.addEventListener("click", async () => {
         if (this.editor && this.current === this.editorModal) this.lastForm = this.editor.getForm();
@@ -499,22 +502,21 @@ export function createUploadFlow(ctx) {
 
     // ------------------------------------------------------------- token
     stepToken(problem) {
-      const m = this.open("Upload token", "");
+      const m = this.open(t("token.label"), "");
       m.panel.append(
-        el("h2", "", "Uploads use a token from Discord"),
-        el("p", "", "Run /token in the catalog's server and paste the reply here. " +
-          "It's stored in this browser, you will not have to re-enter it unless you clear site data."));
+        el("h2", "", t("token.heading")),
+        el("p", "", t("token.body")));
       const problemLine = el("p", "upload-status err", problem || "");
       problemLine.setAttribute("role", "alert");
       problemLine.hidden = !problem;
       m.panel.appendChild(problemLine);
       const input = el("input", "input");
       input.type = "text";
-      input.placeholder = "mm_…";
+      input.placeholder = t("token.placeholder");
       input.autocomplete = "off";
       input.spellcheck = false;
-      input.setAttribute("aria-label", "Upload token");
-      const go = el("button", "btn primary", "Continue");
+      input.setAttribute("aria-label", t("token.inputLabel"));
+      const go = el("button", "btn primary", t("common.continue"));
       go.type = "button";
       go.disabled = true;
       let checking = false;
@@ -523,11 +525,11 @@ export function createUploadFlow(ctx) {
         if (!value || checking) return;
         checking = true;
         go.disabled = true;
-        go.textContent = "Checking…";
+        go.textContent = t("common.checking");
         const result = await checkToken(whoamiUrl(ctx.uploadUrl()), value);
         if (this.ended) return;
         checking = false;
-        go.textContent = "Continue";
+        go.textContent = t("common.continue");
         go.disabled = input.value.trim().length === 0;
         if (!result.ok) {
           problemLine.textContent = result.message;
@@ -551,11 +553,10 @@ export function createUploadFlow(ctx) {
 
     // ----------------------------------------------------------- package
     stepPackage() {
-      const m = this.open("Package", "");
+      const m = this.open(t("package.label"), "");
       m.panel.append(
-        el("h2", "", "Choose your package"),
-        el("p", "", "One .zip, or the loose .utoc / .ucas / .pak files of a single mod."));
-
+        el("h2", "", t("package.heading")),
+        el("p", "", t("package.hint")));
 
       const zone = el("div", "dropzone");
       zone.tabIndex = 0;
@@ -582,9 +583,9 @@ export function createUploadFlow(ctx) {
         zone.classList.toggle("invalid", !!error);
         zone.removeAttribute("aria-busy");
         zone.removeAttribute("aria-disabled");
-        headline.textContent = error ? "Drop another package here" : "Drop the package here";
-        detail.textContent = "or click to choose files";
-        zone.setAttribute("aria-label", error ? `Choose a different package. ${error}` : "Choose the package files");
+        headline.textContent = error ? t("package.dropHeadlineAgain") : t("package.dropHeadline");
+        detail.textContent = t("package.dropDetail");
+        zone.setAttribute("aria-label", error ? t("package.zoneLabelAfterError", { error }) : t("package.zoneLabel"));
         info.textContent = error || "";
         info.className = "pkg-info" + (error ? " err" : "");
         info.hidden = !error;
@@ -595,10 +596,10 @@ export function createUploadFlow(ctx) {
         zone.classList.add("busy");
         zone.setAttribute("aria-busy", "true");
         zone.setAttribute("aria-disabled", "true");
-        zone.setAttribute("aria-label", "Reading the package");
+        zone.setAttribute("aria-label", t("package.readingLabel"));
         const size = selection.files.reduce((sum, f) => sum + f.size, 0);
-        headline.replaceChildren(el("span", "spinner"), document.createTextNode("Reading the package…"));
-        detail.textContent = `${selectionLabel(selection)} — ${formatBytes(size)}`;
+        headline.replaceChildren(el("span", "spinner"), document.createTextNode(t("package.reading")));
+        detail.textContent = t("package.readingDetail", { selection: selectionLabel(selection), size: formatBytes(size) });
         info.hidden = true;
         return size;
       };
@@ -615,7 +616,7 @@ export function createUploadFlow(ctx) {
         try {
           result = await analyze(selection, files, await ctx.vocabulary());
         } catch (e) {
-          result = { error: "That package could not be read: " + (e && e.message ? e.message : e) };
+          result = { error: t("package.readFailed", { message: e && e.message ? e.message : e }) };
         }
         if (this.ended || this.current !== m) return;
         if (result.error) {
@@ -659,7 +660,7 @@ export function createUploadFlow(ctx) {
     async stepEditor() {
       const vocabulary = await ctx.vocabulary();
       if (this.ended) return;
-      const m = this.open("Mod metadata", "wide");
+      const m = this.open(t("editor.label"), "wide");
       this.editor?.dispose();
       const mismatch = authorMismatchNote(this.pkg.prefill.author, this.identity.username);
       const target = this.target;
@@ -667,7 +668,7 @@ export function createUploadFlow(ctx) {
       const base = target
         ? updatePrefill(target, this.pkg.prefill, vocabulary)
         : { prefill: this.pkg.prefill, notes: [...this.pkg.notes] };
-      if (target) base.notes.unshift({ kind: "info", text: `Updating “${target.name}” (${target.id}).` });
+      if (target) base.notes.unshift({ kind: "info", text: t("editor.updating", { name: target.name, id: target.id }) });
       if (mismatch) base.notes.unshift(mismatch);
       const editor = createEditor({
         vocabulary,
@@ -676,7 +677,7 @@ export function createUploadFlow(ctx) {
         notes: base.notes,
         packageSize: this.pkg.size,
         renderCard: ctx.renderCard,
-        confirmLabel: target ? "Update" : "Upload",
+        confirmLabel: target ? t("send.update") : t("send.upload"),
         extraAction: this.differentToken(),
         onCancel: () => this.end(),
         onSubmit: (form) => this.stepConfirm(target ? { ...form, targetIdentifier: target.id } : form),
@@ -706,7 +707,7 @@ export function createUploadFlow(ctx) {
     stepConfirm(form) {
       this.lastForm = form;
       const m = openModal({
-        label: "Confirm upload", className: "small", returnFocus: this.opener,
+        label: t("send.confirmLabel"), className: "small", returnFocus: this.opener,
         onDismiss: () => (this.uploaded ? this.end() : this.backToEditor()),
       });
       this.confirm = m;
@@ -714,11 +715,11 @@ export function createUploadFlow(ctx) {
       const heading = el("h2", "", confirmText(form.title, form.version, update));
       m.panel.appendChild(heading);
       const body = el("div", "confirm-body");
-      if (update) body.appendChild(el("p", "", "This replaces the current version"));
+      if (update) body.appendChild(el("p", "", t("send.replacesCurrent")));
       const actions = el("div", "actions");
-      const cancel = el("button", "btn", "Cancel");
+      const cancel = el("button", "btn", t("common.cancel"));
       cancel.type = "button";
-      const go = el("button", "btn primary", update ? "Update" : "Upload");
+      const go = el("button", "btn primary", update ? t("send.update") : t("send.upload"));
       go.type = "button";
       actions.append(cancel, go);
       body.appendChild(actions);
@@ -780,13 +781,13 @@ export function createUploadFlow(ctx) {
         await this.send(form, (fraction) => { fill.style.width = (fraction * 100).toFixed(1) + "%"; }, setStatus);
       } catch (e) {
         const status401 = e instanceof UploadError && e.status === 401;
-        setStatus(e instanceof UploadError ? e.message : "The upload failed: " + (e && e.message ? e.message : e), "err");
-        const back = button("Back to the editor", () => {
+        setStatus(e instanceof UploadError ? e.message : t("send.failed", { message: e && e.message ? e.message : e }), "err");
+        const back = button(t("send.backToEditor"), () => {
           modal.close();
           this.backToEditor();
         });
         if (status401) {
-          finish(button("Use a different account", () => {
+          finish(button(t("common.differentAccount"), () => {
             tokenStore.clear();
             this.identity = null;
                 modal.close();
@@ -794,16 +795,16 @@ export function createUploadFlow(ctx) {
             this.stepToken();
           }), back);
         } else {
-          finish(button("Close", close), back);
+          finish(button(t("common.close"), close), back);
         }
         return;
       }
       this.uploaded = true;
       this.dismissEditor();
-      heading.textContent = "Your mod is now processing";
+      heading.textContent = t("send.processingHeading");
       bar.remove();
       setStatus(statusMessage(202));
-      finish(button("Close", close, true));
+      finish(button(t("common.close"), close, true));
     }
 
     async send(form, onFraction, setStatus) {
@@ -811,7 +812,7 @@ export function createUploadFlow(ctx) {
       const files = this.pkg.selection.files.map((f) => ({ ...f, file: this.pkg.byName.get(f.name) }));
       const hashed = [];
       for (const f of files) {
-        setStatus(`Checking ${f.name}…`, "wait");
+        setStatus(t("send.hashing", { name: f.name }), "wait");
         hashed.push({ name: f.name, size: f.size, sha256: await sha256Hex(new Uint8Array(await f.file.arrayBuffer())) });
       }
       const manifestBlob = new Blob([JSON.stringify(buildManifest(hashed, buildMetadata(form)))]);
@@ -825,8 +826,10 @@ export function createUploadFlow(ctx) {
       for (const r of plan) {
         const data = r.kind === "manifest" ? manifestBlob : fileByName.get(r.file).slice(r.range[0], r.range[1]);
         setStatus(r.kind === "part"
-          ? `Uploading ${r.filename}${r.partCount > 1 ? ` — part ${r.partIdx + 1}/${r.partCount}` : ""}…`
-          : "Uploading the details…", "wait");
+          ? (r.partCount > 1
+            ? t("send.uploadingPart", { name: r.filename, part: r.partIdx + 1, count: r.partCount })
+            : t("send.uploadingFile", { name: r.filename }))
+          : t("send.uploadingDetails"), "wait");
         const status = await xhrPost(url, {
           "Authorization": "Bearer " + tokenStore.get(),
           "X-Upload-Id": uploadId,

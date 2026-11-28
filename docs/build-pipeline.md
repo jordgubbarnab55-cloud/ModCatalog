@@ -117,6 +117,15 @@ published and rejected event to the Worker. It reads, from the environment:
   the post means the thread is gone: a new thread is created and the line
   rewritten.
 - `rejected` events post nothing to Discord.
+- All the wording above (thread and follow-up lines, the untitled-thread
+  name, the embed footer, and every rejection reason) is read from
+  `bot-text.json` at the repo root (groups `forum` and `rejections`) through
+  `bot_text("group.name", **values)`, which fills `{name}` placeholders (`{{`
+  and `}}` are literal braces) and raises on a missing key or value. Cleaning
+  of user-controlled values (`discord_clean`) happens in code before they are
+  substituted. A rejection that wraps another error (`invalid package:
+  {error}`) keeps the inner text in code: `trailer.py`'s messages mirror the
+  C# fixtures. Editing the file takes effect on the next inbox run.
 - Upload status report: the published and rejected events are POSTed to
   `<WORKER_URL>/uploads/results` as `{key, discord_id, status, title,
   version, reason}` records, 20 per request, with `Authorization: Bearer

@@ -414,7 +414,25 @@ def is_unsafe_member(name: str) -> bool:
 def check_member_names(names: list[str]) -> None:
     for n in names:
         if is_unsafe_member(n):
-            raise PackageError(f"unsafe member name: {n!r}")
+            raise PackageError(bot_text("rejections.unsafe_member_name", name=repr(n)))
+
+
+BOT_TEXT = json.loads((pathlib.Path(__file__).parent / "bot-text.json").read_text(encoding="utf-8"))
+_PLACEHOLDER = re.compile(r"\{\{|\}\}|\{(\w+)\}")
+
+
+def bot_text(key: str, **values) -> str:
+    """The `group.name` string of bot-text.json with its `{name}` placeholders
+    filled (`{{` and `}}` are literal braces). A missing key or value raises."""
+    group, name = key.split(".")
+    template = BOT_TEXT[group][name]
+
+    def fill(m: re.Match) -> str:
+        if m.group(1) is None:
+            return m.group(0)[0]
+        return str(values[m.group(1)])
+
+    return _PLACEHOLDER.sub(fill, template)
 
 
 def _split(name: str) -> tuple[str, str]:
@@ -467,9 +485,9 @@ def classify_raw(names: list[str]) -> tuple[str, str | None]:
 def shape_error(verdict: str) -> str | None:
     """The rejection text for a `classify_members` verdict (None = ok)."""
     return {
-        "unsafe-path": "unsafe member name (absolute path or path traversal)",
-        "multiple-sets": "more than one complete .utoc/.ucas/.pak set — one mod per package",
-        "incomplete": "no complete .utoc/.ucas/.pak set sharing one base name",
+        "unsafe-path": bot_text("rejections.shape_unsafe_path"),
+        "multiple-sets": bot_text("rejections.shape_multiple_sets"),
+        "incomplete": bot_text("rejections.shape_incomplete"),
     }.get(verdict)
 
 
@@ -482,9 +500,9 @@ def validate_package(zip_path: pathlib.Path) -> dict:
     """
     size = zip_path.stat().st_size
     if size > MAX_RELEASE_ASSET_BYTES:
-        raise PackageError(f"package is {size} bytes; the release asset limit is {MAX_RELEASE_ASSET_BYTES}")
+        raise PackageError(bot_text("rejections.too_large", size=size, limit=MAX_RELEASE_ASSET_BYTES))
     if not zipfile.is_zipfile(zip_path):
-        raise PackageError("not a valid zip file")
+        raise PackageError(bot_text("rejections.not_zip"))
     with zipfile.ZipFile(zip_path) as zf:
         verdict, _, members = classify_members(zf.namelist())
         problem = shape_error(verdict)
@@ -494,7 +512,7 @@ def validate_package(zip_path: pathlib.Path) -> dict:
     try:
         return trailer.read_trailer(utoc_data)
     except trailer.TrailerError as ex:
-        raise PackageError(f"invalid or missing trailer ({ex.kind}): {ex}") from ex
+        raise PackageError(bot_text("rejections.trailer_invalid_or_missing", kind=ex.kind, error=ex)) from ex
 
 
 def parse_upload_metadata(obj) -> dict:
@@ -503,26 +521,26 @@ def parse_upload_metadata(obj) -> dict:
     upload says something about the cover: None removes it, {"mime", "data"}
     replaces it."""
     if not isinstance(obj, dict):
-        raise PackageError("metadata is not a JSON object")
+        raise PackageError(bot_text("rejections.metadata_not_object"))
     meta: dict = {}
     for key in ("title", "author", "description", "version", "game_version"):
         value = obj.get(key)
         if value is None:
             value = ""
         if not isinstance(value, str):
-            raise PackageError(f'metadata: "{key}" must be a string')
+            raise PackageError(bot_text("rejections.metadata_string", key=key))
         meta[key] = value
     # "guid" is ignored (a revision id the runner writes fresh); "identifier"
     # names the mod an UPDATE targets (absent / null / "" = a new mod)
     target = obj.get("identifier")
     if target is not None and not isinstance(target, str):
-        raise PackageError('metadata: "identifier" must be a string')
+        raise PackageError(bot_text("rejections.metadata_identifier"))
     meta["target"] = target.strip() if target and target.strip() else None
     tags = obj.get("tags")
     if tags is None:
         tags = []
     if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
-        raise PackageError('metadata: "tags" must be an array of strings')
+        raise PackageError(bot_text("rejections.metadata_tags"))
     meta["tags"] = tags
     if "image" in obj:
         image = obj["image"]
@@ -532,14 +550,14 @@ def parse_upload_metadata(obj) -> dict:
             try:
                 data = base64.b64decode(image["data"], validate=True)
             except (binascii.Error, ValueError):
-                raise PackageError("metadata: image data is not valid base64")
+                raise PackageError(bot_text("rejections.metadata_image_base64"))
             meta["image"] = {"mime": image["mime"], "data": data}
         else:
-            raise PackageError('metadata: "image" must be null or {"mime", "data"}')
+            raise PackageError(bot_text("rejections.metadata_image_shape"))
     try:
         trailer.validate_metadata({**meta, "image": meta.get("image")})
     except trailer.TrailerError as ex:
-        raise PackageError(f"metadata is invalid ({ex.kind}): {ex}") from ex
+        raise PackageError(bot_text("rejections.metadata_invalid", kind=ex.kind, error=ex)) from ex
     return meta
 
 
@@ -557,7 +575,7 @@ def mint_identifier(uid: str, title: str) -> str:
     other character of the title is kept; `mod_tag` makes it git-safe."""
     identifier = trailer.build_identifier(uid, title)
     if identifier.endswith("."):
-        raise PackageError("the title has no non-whitespace character to build the mod's identifier from")
+        raise PackageError(bot_text("rejections.title_blank"))
     return identifier
 
 
@@ -594,7 +612,7 @@ def existing_trailer(utoc: bytes) -> dict | None:
     except trailer.TrailerError as ex:
         if ex.kind == "NoTrailer":
             return None
-        raise PackageError(f"the package's .utoc trailer is unreadable ({ex.kind}): {ex}") from ex
+        raise PackageError(bot_text("rejections.trailer_unreadable", kind=ex.kind, error=ex)) from ex
 
 
 def package_fields(metadata: dict | None, existing: dict | None) -> dict:
@@ -603,7 +621,7 @@ def package_fields(metadata: dict | None, existing: dict | None) -> dict:
     if metadata is not None:
         return metadata
     if existing is None:
-        raise PackageError("invalid or missing trailer (NoTrailer): no metadata trailer")
+        raise PackageError(bot_text("rejections.trailer_invalid_or_missing", kind="NoTrailer", error="no metadata trailer"))
     return existing
 
 
@@ -641,7 +659,7 @@ def apply_metadata(utoc: bytes, metadata: dict | None, existing: dict | None, *,
     try:
         return trailer.write_trailer(utoc, meta)[0]
     except trailer.TrailerError as ex:
-        raise PackageError(f"cannot write the metadata ({ex.kind}): {ex}") from ex
+        raise PackageError(bot_text("rejections.trailer_write_failed", kind=ex.kind, error=ex)) from ex
 
 
 def sanitize_name(s: str) -> str:
@@ -655,7 +673,7 @@ def cover_name(image: dict) -> tuple[str, str]:
     release, so the name only needs the content hash)."""
     ext = IMAGE_EXT.get(image["mime"])
     if ext is None:
-        raise PackageError(f"unsupported cover mime {image['mime']!r}")
+        raise PackageError(bot_text("rejections.cover_mime", mime=repr(image["mime"])))
     name = f"cover-{hashlib.sha256(image['data']).hexdigest()[:8]}{ext}"
     return image["mime"], name
 
@@ -712,7 +730,7 @@ def content_hash(members: dict) -> str:
             try:
                 end = trailer.toc_end(trailer.parse_toc_header(data), data)
             except trailer.TrailerError as ex:
-                raise PackageError(f"cannot locate TocEnd in the .utoc ({ex.kind}): {ex}") from ex
+                raise PackageError(bot_text("rejections.toc_end_failed", kind=ex.kind, error=ex)) from ex
             data = data[:end]
         h.update(ext.encode("ascii") + len(data).to_bytes(8, "little"))
         h.update(data)
@@ -972,7 +990,7 @@ def read_zip_package(path: pathlib.Path) -> dict:
     """The set members of a zip-mode package (size-checked)."""
     size = path.stat().st_size
     if size > MAX_RELEASE_ASSET_BYTES:
-        raise PackageError(f"package is {size} bytes; the release asset limit is {MAX_RELEASE_ASSET_BYTES}")
+        raise PackageError(bot_text("rejections.too_large", size=size, limit=MAX_RELEASE_ASSET_BYTES))
     return zip_members(path.read_bytes())
 
 
@@ -1017,7 +1035,7 @@ def inbox_items_from_release(client: PackageClient,
                 client.delete_asset(INBOX_TAG, a.name)
                 print(f"  stale inbox zip {a.name} (>{STALE_AFTER // 86400} days), removed")
                 if events is not None:
-                    events.append(rejected_event(info["uploader"], info["key"], "incomplete upload expired"))
+                    events.append(rejected_event(info["uploader"], info["key"], bot_text("rejections.expired")))
                 continue
             def load(n: str = a.name) -> Staged:
                 with tempfile.TemporaryDirectory() as td:
@@ -1101,7 +1119,7 @@ def zip_members(blob: bytes) -> dict:
     try:
         zf = zipfile.ZipFile(io.BytesIO(blob))
     except zipfile.BadZipFile:
-        raise PackageError("not a valid zip file") from None
+        raise PackageError(bot_text("rejections.not_zip")) from None
     with zf:
         verdict, _, chosen = classify_members(zf.namelist())
         problem = shape_error(verdict)
@@ -1123,11 +1141,11 @@ def set_members(data: dict) -> dict:
     zips = [n for n in data if n.lower().endswith(".zip")]
     if zips:
         if len(data) != 1:
-            raise PackageError("a .zip upload must be the only file in the set")
+            raise PackageError(bot_text("rejections.zip_not_alone"))
         return zip_members(data[zips[0]])
     verdict, _ = classify_raw(list(data))
     if verdict != "ok":
-        raise PackageError(f"not one complete .utoc/.ucas/.pak (+.sig) set: {verdict}")
+        raise PackageError(bot_text("rejections.set_incomplete", verdict=verdict))
     return dict(data)
 
 
@@ -1155,7 +1173,7 @@ def raw_group_source(client: PackageClient, uploader: Uploader, uid: str,
             client.delete_asset(INBOX_TAG, a.name)
         print(f"  REJECTED {label}: stalled for >{STALE_AFTER // 86400} days, removed", file=sys.stderr)
         if events is not None:
-            events.append(rejected_event(uploader, items[0][0]["key"], "incomplete upload expired"))
+            events.append(rejected_event(uploader, items[0][0]["key"], bot_text("rejections.expired")))
         return None
 
     manifest_asset = next((a for i, a in items if i["kind"] == "manifest"), None)
@@ -1173,11 +1191,12 @@ def raw_group_source(client: PackageClient, uploader: Uploader, uid: str,
         if not isinstance(manifest, dict):
             raise ValueError("not a JSON object")
     except Exception as ex:
-        return rejecting_source(client, uploader, label, items, f"manifest is not valid JSON: {ex}")
+        return rejecting_source(client, uploader, label, items,
+                                bot_text("rejections.manifest_json", error=ex))
 
     declared = manifest.get("metadata")
     if declared is not None and not isinstance(declared, dict):
-        return rejecting_source(client, uploader, label, items, 'manifest "metadata" must be an object')
+        return rejecting_source(client, uploader, label, items, bot_text("rejections.manifest_metadata"))
     files = manifest.get("files", [])
     if not files:
         print(f"  {label}: manifest has no files, waiting")
@@ -1198,19 +1217,21 @@ def raw_group_source(client: PackageClient, uploader: Uploader, uid: str,
             parts = sorted(parts_by_file[idx], key=lambda x: x[0]["part_idx"])
             for i, _ in parts:
                 if i["part_count"] != f.get("parts", 1):
-                    raise PackageError(f"file {f.get('name')}: part header says "
-                                      f"{i['part_count']} parts, manifest says {f.get('parts')}")
+                    raise PackageError(bot_text(
+                        "rejections.part_count_mismatch", name=f.get("name"),
+                        header_parts=i["part_count"], manifest_parts=f.get("parts")))
             blob = bytearray()
             for _, a in parts:
                 blob += client.asset_bytes(INBOX_TAG, a.name)
             want = f.get("sha256")
             got = hashlib.sha256(bytes(blob)).hexdigest()
             if want and got != want:
-                raise PackageError(f"file {f.get('name')}: sha256 mismatch "
-                                  f"(client said {want[:12]}…, got {got[:12]}…)")
+                raise PackageError(bot_text(
+                    "rejections.sha256_mismatch", name=f.get("name"),
+                    expected=want[:12], actual=got[:12]))
             data[f["name"]] = bytes(blob)
         if len(files) != len(data):
-            raise PackageError("duplicate file names in the upload")
+            raise PackageError(bot_text("rejections.duplicate_file_names"))
         metadata = parse_upload_metadata(declared) if declared is not None else None
         return Staged(set_members(data), metadata)
 
@@ -1264,10 +1285,11 @@ class Processor:
             wanted = staged.metadata["target"]
             entry = entries.get(ident_key(wanted))
             if entry is None:
-                raise PackageError(f"update of {wanted!r}: no mod with that identifier in the catalog")
+                raise PackageError(bot_text("rejections.update_missing", identifier=repr(wanted)))
             owner = entry.get("uploader")
             if owner != uid and not self._is_admin(uid):
-                raise PackageError(f"update of {entry['id']!r}: the mod belongs to {owner}; uploader {uid} rejected")
+                raise PackageError(bot_text(
+                    "rejections.update_not_owner", identifier=repr(entry["id"]), owner=owner, uploader=uid))
             return Target(entry["id"], entry, owner)
         if staged.metadata is None and existing is not None \
                 and uploader_from_identifier(existing["identifier"]) == uid:
@@ -1277,8 +1299,7 @@ class Processor:
         identifier = mint_identifier(uid, fields["title"])
         taken = entries.get(ident_key(identifier))
         if taken is not None:
-            raise PackageError(f"you already have a mod with the identifier {taken['id']!r}; "
-                               "choose Update to upload a new version of it")
+            raise PackageError(bot_text("rejections.identifier_taken", identifier=repr(taken["id"])))
         return Target(identifier, None, uid)
 
     def _current_cover(self, entry: dict) -> dict | None:
@@ -1311,7 +1332,7 @@ class Processor:
             fields = package_fields(staged.metadata, existing)
         except PackageError as ex:
             src.delete()
-            return False, None, rejected_event(uploader, src.key, f"invalid package: {ex}")
+            return False, None, rejected_event(uploader, src.key, bot_text("rejections.invalid_package", error=ex))
 
         known = {"title": fields.get("title") or None,
                  "version": fields.get("version") or None,
@@ -1321,7 +1342,7 @@ class Processor:
             target = self._target(staged, fields, existing, uploader.uid, entries)
         except PackageError as ex:
             src.delete()
-            return False, None, rejected_event(uploader, src.key, f"invalid package: {ex}", **known)
+            return False, None, rejected_event(uploader, src.key, bot_text("rejections.invalid_package", error=ex), **known)
 
         # an admin updating someone else's mod: the entry stays under its
         # owner, and the stored package carries the owner's (catalog) name
@@ -1339,7 +1360,7 @@ class Processor:
                 meta = validate_package(tmp)
             except PackageError as ex:
                 src.delete()
-                return False, None, rejected_event(uploader, src.key, f"invalid package: {ex}",
+                return False, None, rejected_event(uploader, src.key, bot_text("rejections.invalid_package", error=ex),
                                                  title=fields.get("title") or None,
                                                  version=fields.get("version") or None,
                                                  identifier=target.identifier)
@@ -1352,8 +1373,7 @@ class Processor:
                 src.delete()
                 return False, None, rejected_event(
                     uploader, src.key,
-                    (f"duplicate of the existing mod {dup['name']!r} v{dup['version']} "
-                     f"(id {dup['id']}): same content, title and version under another identifier"),
+                    bot_text("rejections.duplicate", name=repr(dup["name"]), version=dup["version"], id=dup["id"]),
                     title=meta["title"], version=meta["version"], identifier=meta["identifier"])
 
             tag = mod_tag(target.identifier)
@@ -1371,7 +1391,7 @@ class Processor:
                     elif parsed[1] == fingerprint:
                         src.delete()
                         return False, None, rejected_event(
-                            uploader, src.key, f"already uploaded as {other}, nothing changed",
+                            uploader, src.key, bot_text("rejections.unchanged", asset=other),
                             title=meta["title"], version=meta["version"], identifier=meta["identifier"])
             zip_name = free_asset_name(base_name, taken)
 
@@ -1386,7 +1406,7 @@ class Processor:
             except AssetExists:
                 src.delete()
                 return False, None, rejected_event(
-                    uploader, src.key, f"asset name {zip_name} was taken meanwhile; upload again",
+                    uploader, src.key, bot_text("rejections.asset_taken", asset=zip_name),
                     title=meta["title"], version=meta["version"], identifier=meta["identifier"])
 
             # cover (dedup: skip an identical one, never overwrite a different one)
@@ -1399,7 +1419,7 @@ class Processor:
                     if self.client.asset_bytes(tag, cname) != image["data"]:
                         src.delete()
                         return False, None, rejected_event(
-                            uploader, src.key, f"cover name collision with different content: {cname}",
+                            uploader, src.key, bot_text("rejections.cover_collision", cover=cname),
                             title=meta["title"], version=meta["version"], identifier=meta["identifier"])
                 else:
                     cover_path = pathlib.Path(td) / cname
@@ -1466,7 +1486,7 @@ class Processor:
                                                           datetime.now(timezone.utc))
             except Exception as ex:  # a client hiccup must not strand the rest
                 src.delete()
-                success, result, event = False, None, rejected_event(src.uploader, src.key, f"error: {ex}")
+                success, result, event = False, None, rejected_event(src.uploader, src.key, bot_text("rejections.error", error=ex))
             if success:
                 entries[ident_key(result["id"])] = result
                 for entry in entries.values():
@@ -1717,7 +1737,7 @@ def forum_tag_ids(tag_map: dict, tags) -> list[str]:
 def cover_embed(cover_url, identifier) -> dict:
     """The embed that makes a thread identifiable (`mod-id: <identifier>` footer)
     and shows the cover when there is one."""
-    embed: dict = {"footer": {"text": f"mod-id: {discord_clean(identifier, 2040)}"}}
+    embed: dict = {"footer": {"text": bot_text("forum.footer", identifier=discord_clean(identifier, 2040))}}
     if cover_url:
         embed["image"] = {"url": cover_url}
     return embed
@@ -1725,8 +1745,9 @@ def cover_embed(cover_url, identifier) -> dict:
 
 def publish_content(ev: dict, site_url: str) -> str:
     """The thread-creating message: who published what, the description and the site link."""
-    lines = [f"<@{ev['uploaderId']}> published **{discord_clean(ev['title'], 200)}** "
-             f"v{discord_clean(ev.get('version'), 50)}"]
+    lines = [bot_text("forum.publish_line", uploader_id=ev["uploaderId"],
+                      title=discord_clean(ev["title"], 200),
+                      version=discord_clean(ev.get("version"), 50))]
     if ev.get("description"):
         lines.append(discord_clean(ev["description"], 500))
     lines.append(site_url or "")
@@ -1735,7 +1756,8 @@ def publish_content(ev: dict, site_url: str) -> str:
 
 def update_content(ev: dict) -> str:
     """The follow-up message in a mod's existing thread."""
-    lines = [f"<@{ev['uploaderId']}> uploaded **v{discord_clean(ev.get('version'), 50)}**"]
+    lines = [bot_text("forum.update_line", uploader_id=ev["uploaderId"],
+                      version=discord_clean(ev.get("version"), 50))]
     if ev.get("description"):
         lines.append(discord_clean(ev["description"], 500))
     return "\n".join(lines)[:2000]
@@ -1798,7 +1820,7 @@ def announce_published(api: DiscordApi, client: PackageClient, ev: dict, env: di
     except ValueError:
         tag_map = {}
     created = api.create_thread(
-        discord_clean(ev["title"], 100) or "Untitled mod",
+        discord_clean(ev["title"], 100) or bot_text("forum.untitled_thread"),
         publish_content(ev, env.get("SITE_URL", "")), embeds,
         forum_tag_ids(tag_map if isinstance(tag_map, dict) else {}, ev.get("tags")),
         [ev["uploaderId"]])

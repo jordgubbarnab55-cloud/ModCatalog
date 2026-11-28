@@ -15,6 +15,13 @@ Pure helpers: `upload-lib.js`, `zip-lib.js`, `trailer.js` (exercised by
 `worker/test/*.test.js`). DOM code: `upload-flow.js`, `upload-editor.js`,
 `modal.js`.
 
+Every user-visible string of the flow (step headings, buttons, placeholders,
+validation and progress messages, error texts) is in `site/text.js` and read
+with `t("group.key", {values})`; see "Wording" in `docs/site.md`. The
+`trailer.js` error details that appear in parentheses in a message
+(`That .utoc is not a valid UE container table (…)`) are that module's own
+text, mirroring the C# reference.
+
 ## What the browser sends
 
 The browser sends the package bytes **unchanged** and never writes a trailer.
@@ -45,6 +52,9 @@ Only via `#login=<code>`. `parseLoginHash` accepts only `#login=` + `lc_` +
   once: **`POST /auth/redeem`**. A stored token is ignored in this session; the
   link wins. On ok, the web token replaces the stored one and the choice step
   shows "Signed in as …".
+- The page never shows the Worker's reply text. A 404 or a 410 picks its
+  text from `errors.redeem` (a 410 by the reply's `reason`, `used` else
+  `expired`); other statuses fall back to the generic texts.
 - A dead code (unknown, expired or used): the stored token takes over (a
   one-line note on the choice step) or, without one, an explanatory modal
   ("Click the upload button in Discord again" plus "Paste a token instead"). A
@@ -60,7 +70,7 @@ ignored), then clear it and return here.
 
 The token is **validated with `GET /whoami`** (derived from `uploadUrl`,
 `checkToken` in `upload-lib.js`) on Continue, and for a stored token when the
-flow starts. A 401 clears the stored token and shows the server's message on
+flow starts. A 401 clears the stored token and shows `errors.whoami.401` on
 the token step; a network or server failure offers "Try again". The result
 `{discordId, username}` lives in the session.
 
@@ -154,4 +164,6 @@ orders the requests).
   (`statusMessage(202)`, one Close button). It does not poll the catalog; the
   mod appears when the next inbox run finishes. Dismissing it ends the
   session.
-- Statuses come from `statusMessage`.
+- Statuses come from `statusMessage`, which maps the HTTP status to
+  `errors.upload.<status>` in `site/text.js` (generic text with the status
+  code for any other status, `errors.network` for a lost connection).

@@ -1,7 +1,9 @@
 // Pure helpers for index.html: card reading, formatting and filtering,
-// matching ModManager's Browse tab. Dependency-free so
+// matching ModManager's Browse tab. DOM-free (wording comes from text.js) so
 // `node --test` can exercise them (worker/test/catalog-lib.test.js).
 // Loaded as an ES module by index.html, which then sees these on `window`.
+
+import { t } from "./text-lib.js";
 
 const FILE_KEYS = ["file", "url", "download", "downloadUrl"];
 const ID_KEYS = ["id", "guid"];
@@ -265,12 +267,12 @@ export function singleLine(value) {
  */
 export function metaParts(mod) {
   const parts = [mod.author ?? ""];
-  if (mod.version) parts.push("•", `v${mod.version}`);
-  if (mod.gameVersion) parts.push("•", `[${mod.gameVersion}]`);
+  if (mod.version) parts.push(t("meta.separator"), t("meta.version", { version: mod.version }));
+  if (mod.gameVersion) parts.push(t("meta.separator"), t("meta.gameVersion", { gameVersion: mod.gameVersion }));
   return parts;
 }
 
-export const DEFAULT_TITLE = "Mod Catalog";
+export const DEFAULT_TITLE = t("page.defaultTitle");
 
 /** The page title: config.json `title`, else the catalog's `name`, else the default (both trimmed). */
 export function catalogTitle(configTitle, catalogName) {

@@ -1,0 +1,77 @@
+{
+  "commands": {
+    "token_description": "Mint a new upload token (a new mint invalidates the previous one)"
+  },
+  "mods_message": {
+    "content": "**Share a mod** — click **Upload or update a mod** and the bot gives you a private link to the website's uploader. The link works **once** and expires in 5 minutes. **Check upload status** shows whether your last uploads are waiting, published or rejected. **Sign out everywhere** revokes your site login (and your `/token` token) on all devices.",
+    "upload_button": "Upload or update a mod",
+    "status_button": "Check upload status",
+    "signout_button": "Sign out everywhere"
+  },
+  "replies": {
+    "token": "## 🔑 Your upload token:\n```\n{token}\n```\n**This token is only shown once. Copy it before you dismiss this message.**\nIf you need a new token, or want to revoke your existing one, just regenerate a new one. The old one becomes invalid.",
+    "missing_username": "I couldn't find your Discord account name, so I can't sign you in.",
+    "clicking_too_fast": "You're clicking too fast, try again in a minute.",
+    "login_link": "This link signs you in to the catalog uploader. It works once and expires in 5 minutes. Don't share it.",
+    "login_link_button": "Open the uploader",
+    "signed_out": "Signed out everywhere. Your /token token and all browser sessions are revoked."
+  },
+  "status": {
+    "empty": "You haven't uploaded anything yet. Use **Upload or update a mod** to share one.",
+    "header_one": "**Your last upload**\n{lines}",
+    "header_many": "**Your last {count} uploads**\n{lines}",
+    "entry": "{index}. <t:{timestamp}:f> (<t:{timestamp}:R>)\n{name}: {status}",
+    "name_titled": "**{title}**",
+    "name_titled_version": "**{title}** v{version}",
+    "name_label": "**{label}**",
+    "waiting": "⏳ Waiting to be processed",
+    "published": "✅ Published",
+    "published_with_site": "✅ Published (<{site_url}>)",
+    "rejected": "❌ Rejected: {reason}",
+    "no_reason": "no reason given"
+  },
+  "forum": {
+    "publish_line": "<@{uploader_id}> published **{title}** v{version}",
+    "update_line": "<@{uploader_id}> uploaded **v{version}**",
+    "untitled_thread": "Untitled mod",
+    "footer": "mod-id: {identifier}"
+  },
+  "rejections": {
+    "expired": "incomplete upload expired",
+    "invalid_package": "invalid package: {error}",
+    "error": "error: {error}",
+    "duplicate": "duplicate of the existing mod {name} v{version} (id {id}): same content, title and version under another identifier",
+    "unchanged": "already uploaded as {asset}, nothing changed",
+    "asset_taken": "asset name {asset} was taken meanwhile; upload again",
+    "cover_collision": "cover name collision with different content: {cover}",
+    "too_large": "package is {size} bytes; the release asset limit is {limit}",
+    "not_zip": "not a valid zip file",
+    "unsafe_member_name": "unsafe member name: {name}",
+    "shape_unsafe_path": "unsafe member name (absolute path or path traversal)",
+    "shape_multiple_sets": "more than one complete .utoc/.ucas/.pak set — one mod per package",
+    "shape_incomplete": "no complete .utoc/.ucas/.pak set sharing one base name",
+    "trailer_invalid_or_missing": "invalid or missing trailer ({kind}): {error}",
+    "trailer_unreadable": "the package's .utoc trailer is unreadable ({kind}): {error}",
+    "trailer_write_failed": "cannot write the metadata ({kind}): {error}",
+    "toc_end_failed": "cannot locate TocEnd in the .utoc ({kind}): {error}",
+    "metadata_not_object": "metadata is not a JSON object",
+    "metadata_string": "metadata: \"{key}\" must be a string",
+    "metadata_identifier": "metadata: \"identifier\" must be a string",
+    "metadata_tags": "metadata: \"tags\" must be an array of strings",
+    "metadata_image_base64": "metadata: image data is not valid base64",
+    "metadata_image_shape": "metadata: \"image\" must be null or {{\"mime\", \"data\"}}",
+    "metadata_invalid": "metadata is invalid ({kind}): {error}",
+    "title_blank": "the title has no non-whitespace character to build the mod's identifier from",
+    "cover_mime": "unsupported cover mime {mime}",
+    "zip_not_alone": "a .zip upload must be the only file in the set",
+    "set_incomplete": "not one complete .utoc/.ucas/.pak (+.sig) set: {verdict}",
+    "manifest_json": "manifest is not valid JSON: {error}",
+    "manifest_metadata": "manifest \"metadata\" must be an object",
+    "part_count_mismatch": "file {name}: part header says {header_parts} parts, manifest says {manifest_parts}",
+    "sha256_mismatch": "file {name}: sha256 mismatch (client said {expected}…, got {actual}…)",
+    "duplicate_file_names": "duplicate file names in the upload",
+    "update_missing": "update of {identifier}: no mod with that identifier in the catalog",
+    "update_not_owner": "update of {identifier}: the mod belongs to {owner}; uploader {uploader} rejected",
+    "identifier_taken": "you already have a mod with the identifier {identifier}; choose Update to upload a new version of it"
+  }
+}

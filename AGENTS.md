@@ -23,6 +23,7 @@ tokens; there are no other accounts.
 ```
 build.py            catalog pipeline: process / rebuild / retitle / notify (stdlib only)
 trailer.py          .utoc trailer read/write/validate (stdlib only)
+bot-text.json       every text the Discord bot sends (Worker, #mods message, forum, rejections)
 site/               static page + generated catalog.json (no build step)
 worker/             Cloudflare Worker (zero runtime dependencies) + its tests
 mod-contract/       vendored shared contract with ModManager (do not edit here)

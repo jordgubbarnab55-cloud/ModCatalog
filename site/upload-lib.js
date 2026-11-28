@@ -5,6 +5,7 @@
 
 import { buildIdentifier } from "./trailer.js";
 import { matches, sanitizeTags } from "./catalog-lib.js";
+import { t, raw } from "./text-lib.js";
 
 /** True when config.json points at a usable (non-placeholder) Worker URL. */
 export function configOk(uploadUrl) {
@@ -14,22 +15,26 @@ export function configOk(uploadUrl) {
     && /^https:\/\//.test(uploadUrl);
 }
 
+/** True when text.js has its own wording for `key`. */
+function hasText(key) {
+  try { raw(key); return true; } catch { return false; }
+}
+
+/** The message for a Worker reply: text.js's own wording for `group` (an
+ *  `errors.<group>` table keyed by HTTP status), else a generic one with the
+ *  status code. The Worker's own text is never shown. `status` may be
+ *  "network". */
+function replyMessage(group, status) {
+  if (status === "network") return t("errors.network");
+  const key = `errors.${group}.${status}`;
+  if (hasText(key)) return t(key);
+  if (status >= 500) return t("errors.serverError", { status });
+  return t("errors.unexpected", { status });
+}
+
 /** Human-readable message for an upload HTTP status (or "network"). */
 export function statusMessage(status) {
-  switch (status) {
-    case 202: return "Your mod is now being processed. It will be visible both here and on Discord in a little bit.";
-    case 401: return "Token is not valid. Get a fresh one in Discord with /token.";
-    case 411: return "The browser could not send the file size. Please try again.";
-    case 413: return "One upload was over 100 MB. Upload the loose .utoc/.ucas/.pak files instead of a big .zip.";
-    case 429: return "You hit the daily upload quota. Try again tomorrow.";
-    case 400: return "The server rejected the upload: send one .zip, or the .utoc/.ucas/.pak (+.sig) files of one mod.";
-    case 502: return "The upload service is down. Please contact the administrators.";
-    case 503: return "Uploads aren't set up yet. Please contact the administrators.";
-    default:
-      if (status === "network") return "Network error. Check your connection and try again.";
-      if (status >= 500) return `Server error (HTTP ${status}). Please try again.`;
-      return `Unexpected response (HTTP ${status}). Please try again.`;
-  }
+  return replyMessage("upload", status);
 }
 
 const SET_EXTENSIONS = [".utoc", ".ucas", ".pak", ".sig"];
@@ -66,27 +71,27 @@ export const MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024;
  *  `files` is in package order (.utoc, .ucas, .pak, .sig). */
 export function classifySelection(picked) {
   const none = (error) => ({ kind: null, error, base: null, utocName: null, files: [] });
-  if (picked.length === 0) return none("Pick a .zip, or the .utoc / .ucas / .pak files of one mod.");
+  if (picked.length === 0) return none(t("selection.nothing"));
   const zips = picked.filter((f) => f.name.toLowerCase().endsWith(".zip"));
   const loose = picked.filter((f) => SET_EXTENSIONS.includes(splitName(f.name)[1]));
   if (zips.length + loose.length !== picked.length)
-    return none("Only a .zip, or .utoc / .ucas / .pak (+ .sig) files, are accepted.");
-  if (zips.length > 0 && loose.length > 0) return none("Pick a .zip or the loose files, not both.");
-  if (zips.length > 1) return none("One .zip per upload.");
+    return none(t("selection.wrongTypes"));
+  if (zips.length > 0 && loose.length > 0) return none(t("selection.zipAndLoose"));
+  if (zips.length > 1) return none(t("selection.manyZips"));
   if (zips.length === 1) {
-    if (zips[0].size > MAX_PACKAGE_BYTES) return none("That zip is over 2 GiB, the catalog's package limit.");
+    if (zips[0].size > MAX_PACKAGE_BYTES) return none(t("selection.zipTooLarge"));
     return { kind: "zip", error: null, base: splitName(zips[0].name)[0], utocName: null, files: zips };
   }
-  if (new Set(loose.map((f) => f.name)).size !== loose.length) return none("The same file name appears twice.");
+  if (new Set(loose.map((f) => f.name)).size !== loose.length) return none(t("selection.duplicateName"));
   const set = classifyRawSet(loose.map((f) => f.name));
   const problem = {
-    "bad-files": "Pick exactly the .utoc, .ucas and .pak (+ optional .sig) files of one mod.",
-    "name-mismatch": "The files must share one name (mod.utoc, mod.ucas, mod.pak).",
-    "incomplete": "A file is missing: a mod needs its .utoc, .ucas and .pak.",
+    "bad-files": t("selection.badFiles"),
+    "name-mismatch": t("selection.nameMismatch"),
+    "incomplete": t("selection.incomplete"),
   }[set.result];
   if (problem) return none(problem);
   if (loose.reduce((sum, f) => sum + f.size, 0) > MAX_PACKAGE_BYTES)
-    return none("Those files total over 2 GiB, the catalog's package limit.");
+    return none(t("selection.looseTooLarge"));
   const rank = (f) => SET_EXTENSIONS.indexOf(splitName(f.name)[1]);
   const ordered = [...loose].sort((a, b) => rank(a) - rank(b));
   return { kind: "loose", error: null, base: set.base, utocName: ordered[0].name, files: ordered };
@@ -95,8 +100,8 @@ export function classifySelection(picked) {
 /** What a valid selection is called on the package step: the zip's name, or
  *  "N files (a.utoc, a.ucas, …)". */
 export function selectionLabel(selection) {
-  if (selection.kind === "zip") return selection.files[0].name;
-  return `${selection.files.length} files (${selection.files.map((f) => f.name).join(", ")})`;
+  if (selection.kind === "zip") return t("package.selectionZip", { name: selection.files[0].name });
+  return t("package.selectionLoose", { count: selection.files.length, names: selection.files.map((f) => f.name).join(", ") });
 }
 
 // ------------------------------------------------------------------ images
@@ -129,7 +134,7 @@ export function sniffImageMime(bytes) {
 
 /** The picker's info line: "{mime} · {KiB:F1} KiB". */
 export function imageInfoText(mime, byteLength) {
-  return `${mime} · ${(byteLength / 1024).toFixed(1)} KiB`;
+  return t("editor.imageInfo", { mime, kib: (byteLength / 1024).toFixed(1) });
 }
 
 export function bytesToBase64(bytes) {
@@ -166,7 +171,7 @@ export function authorMismatchNote(packageAuthor, username) {
   if (!declared || declared === username) return null;
   return {
     kind: "warn",
-    text: `The catalog will publish this mod's author as “${username}” (your Discord username) instead of “${declared}”.`,
+    text: t("editor.authorMismatch", { username, declared }),
   };
 }
 
@@ -207,12 +212,12 @@ export async function redeemCode(url, code, fetchImpl = fetch) {
       && typeof body.token === "string" && body.token)
     return { ok: true, token: body.token, discordId: String(body.discordId), username: body.username, expiresAt: body.expiresAt };
   if (res.status === 404)
-    return { ok: false, reason: "unknown", message: "This link is not valid. Click the upload button in Discord again." };
+    return { ok: false, reason: "unknown", message: t("errors.redeem.404") };
   if (res.status === 410) {
     const reason = body && body.reason === "used" ? "used" : "expired";
-    return { ok: false, reason, message: `This link has ${reason === "used" ? "already been used" : "expired"}. Click the upload button in Discord again.` };
+    return { ok: false, reason, message: t(`errors.redeem.410.${reason}`) };
   }
-  return { ok: false, reason: "network", message: statusMessage(res.status) };
+  return { ok: false, reason: "network", message: replyMessage("redeem", res.status) };
 }
 
 /** Best-effort logout (the Worker deletes the token only when it is a `web`
@@ -240,14 +245,8 @@ export async function checkToken(url, token, fetchImpl = fetch) {
   if (res.status === 200 && body && typeof body.username === "string" && body.username && body.discordId != null) {
     return { ok: true, identity: { discordId: String(body.discordId), username: body.username } };
   }
-  if (res.status === 401) {
-    const why = body && typeof body.error === "string" && body.error;
-    return {
-      ok: false, rejected: true,
-      message: why ? `The catalog rejected that token: ${why}.` : "The catalog rejected that token. Get a fresh one in Discord with /token.",
-    };
-  }
-  return { ok: false, rejected: false, message: statusMessage(res.status) };
+  if (res.status === 401) return { ok: false, rejected: true, message: replyMessage("whoami", 401) };
+  return { ok: false, rejected: false, message: replyMessage("whoami", res.status) };
 }
 
 /** Applies the editor's `forced` input to the form values.
@@ -290,23 +289,20 @@ export function buildMetadata(form) {
  *  "Update ‹title› to v‹version›?". */
 export function confirmText(title, version, update = false) {
   const v = (version ?? "").trim();
-  const t = (title ?? "").trim();
-  if (update) return `Update “${t}”${v ? ` to v${v}` : ""}?`;
-  return `Upload “${t}”${v ? ` v${v}` : ""} to the catalog?`;
+  const vars = { title: (title ?? "").trim(), version: v };
+  if (update) return t(v ? "send.confirmUpdateWithVersion" : "send.confirmUpdate", vars);
+  return t(v ? "send.confirmNewWithVersion" : "send.confirmNew", vars);
 }
 
 /** The result modal's heading once every request of the upload was accepted. */
 export function uploadedText(title, version, update = false) {
-  const v = (version ?? "").trim();
-  const t = (title ?? "").trim();
-  if (update) return `The update of “${t}” is now uploaded`;
-  return `“${t}” is now uploaded`;
+  return t(update ? "send.uploadedUpdate" : "send.uploadedNew", { title: (title ?? "").trim() });
 }
 
 /** The flow's final line once the mod shows up in the catalog. */
 export function doneText(name, version) {
   const v = (version ?? "").trim();
-  return `Done — “${(name ?? "").trim()}”${v ? ` v${v}` : ""} is now in the catalog.`;
+  return t(v ? "send.doneWithVersion" : "send.done", { title: (name ?? "").trim(), version: v });
 }
 
 /** The one-time login code from the Discord link's fragment
@@ -403,7 +399,7 @@ export function findPublishedMod(before, after, { id, name, version }) {
 // ------------------------------------------------------ upload or update
 
 /** Why Update is unavailable (the choice step's tooltip). */
-export const NO_OWN_MODS_TEXT = "You haven't uploaded any mods yet. To update a mod you need to have previously uploaded one.";
+export const NO_OWN_MODS_TEXT = t("choice.noOwnMods");
 
 /** The catalog mods (parseCatalog entries) owned by `discordId`, by name. */
 export function ownMods(mods, discordId) {
@@ -436,7 +432,7 @@ export function editorPrefillFromEntry(entry, vocabulary = null) {
     description: entry.description ?? "",
     tags: sanitizeTags(entry.tags ?? [], vocabulary).kept,
     image: null,
-    cover: entry.cover ? { url: entry.cover, label: "Current cover" } : null,
+    cover: entry.cover ? { url: entry.cover, label: t("editor.currentCover") } : null,
   };
 }
 

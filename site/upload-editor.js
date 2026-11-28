@@ -1,9 +1,10 @@
-// The metadata editor of the upload flow: the fields, labels, placeholders
-// and limits, the 160x160 image picker, tag chips, the read-only identifier,
-// and a live preview card. DOM only; the rules it applies live in
+// The metadata editor of the upload flow: the fields and their limits, the
+// 160x160 image picker, tag chips, the read-only identifier, and a live
+// preview card. DOM only; the rules it applies live in
 // upload-lib.js (tested).
 
 import { el } from "./modal.js";
+import { t } from "./text-lib.js";
 import {
   sniffImageMime, imageVerdict, scaledSize, imageInfoText, resolveForm, IMAGE_HARD_LIMIT,
 } from "./upload-lib.js";
@@ -85,8 +86,8 @@ export function createEditor(options) {
     const r = currentResolved();
     const mod = {
       id: r.identifier || "new-mod",
-      name: form.title.trim() || "Mod name",
-      author: r.author.trim() || "Author",
+      name: form.title.trim() || t("editor.previewTitle"),
+      author: r.author.trim() || t("editor.previewAuthor"),
       version: form.version.trim(),
       gameVersion: form.gameVersion.trim(),
       description: form.description,
@@ -125,35 +126,35 @@ export function createEditor(options) {
     return i;
   }
 
-  const title = input(form.title, { max: 256, placeholder: "Mod name" });
-  const author = input(form.author, { max: 256, placeholder: "Author" });
-  const version = input(form.version, { max: 64, placeholder: "e.g. 1.2" });
-  const gameVersion = input(form.gameVersion, { max: 64, placeholder: "e.g. 28.02.0" });
+  const title = input(form.title, { max: 256, placeholder: t("editor.titlePlaceholder") });
+  const author = input(form.author, { max: 256, placeholder: t("editor.authorPlaceholder") });
+  const version = input(form.version, { max: 64, placeholder: t("editor.versionPlaceholder") });
+  const gameVersion = input(form.gameVersion, { max: 64, placeholder: t("editor.gameVersionPlaceholder") });
   const description = el("textarea", "input");
   description.value = form.description;
   description.maxLength = 16384;
-  description.placeholder = "What does the mod do?";
-  const identifier = input("", { max: 600, placeholder: "auto-filled (Author.Title)" });
+  description.placeholder = t("editor.descriptionPlaceholder");
+  const identifier = input("", { max: 600, placeholder: t("editor.identifierPlaceholder") });
   identifier.readOnly = true;
   identifier.tabIndex = -1;
 
   const grid = el("div", "ed-grid");
   const versions = el("div", "ed-versions");
-  versions.append(field("version", "Version", version), field("gameversion", "Game version", gameVersion));
-  const descField = field("desc", "Description", description);
+  versions.append(field("version", t("editor.versionLabel"), version), field("gameversion", t("editor.gameVersionLabel"), gameVersion));
+  const descField = field("desc", t("editor.descriptionLabel"), description);
   descField.classList.add("ed-desc");
-  grid.append(field("title", "Title *", title), field("author", "Author *", author), versions, descField);
+  grid.append(field("title", t("editor.titleLabel"), title), field("author", t("editor.authorLabel"), author), versions, descField);
 
   // image picker: click or drop; PNG/JPEG only
   const picker = el("div", "ed-image");
   picker.tabIndex = 0;
   picker.setAttribute("role", "button");
-  picker.setAttribute("aria-label", "Mod image (PNG or JPEG)");
+  picker.setAttribute("aria-label", t("editor.imagePickerLabel"));
   const fileInput = el("input");
   fileInput.type = "file";
   fileInput.accept = "image/png,image/jpeg,.png,.jpg,.jpeg";
   fileInput.hidden = true;
-  const pickerLabel = el("span", "label", "Image");
+  const pickerLabel = el("span", "label", t("editor.imageLabel"));
   const pickerIcon = el("span", "icon");
   pickerIcon.innerHTML = IMAGE_ICON;
   const pickerImg = el("img");
@@ -168,7 +169,7 @@ export function createEditor(options) {
   const pickerInfo = el("span", "info");
   const pickerClear = el("button", "ed-image-clear", "✕");
   pickerClear.type = "button";
-  pickerClear.setAttribute("aria-label", "Remove the image");
+  pickerClear.setAttribute("aria-label", t("editor.removeImage"));
   picker.append(pickerLabel, pickerIcon, pickerImg, pickerInfo, pickerClear, fileInput);
   grid.appendChild(picker);
   root.appendChild(grid);
@@ -182,7 +183,7 @@ export function createEditor(options) {
   };
 
   const tagsWrap = el("div", "field ed-tags");
-  tagsWrap.appendChild(el("label", "", "Tags"));
+  tagsWrap.appendChild(el("label", "", t("editor.tagsLabel")));
   const chipRow = el("div", "ed-chips");
   const chips = [];
   if (vocabulary && vocabulary.length > 0) {
@@ -200,7 +201,7 @@ export function createEditor(options) {
     root.appendChild(tagsWrap);
   }
 
-  root.appendChild(field("identifier", "Identifier", identifier));
+  root.appendChild(field("identifier", t("editor.identifierLabel"), identifier));
 
   // -------------------------------------------------------------- actions
   const actions = el("div", "actions");
@@ -208,9 +209,9 @@ export function createEditor(options) {
     options.extraAction.classList.add("spacer");
     actions.appendChild(options.extraAction);
   }
-  const cancel = el("button", "btn", "Cancel");
+  const cancel = el("button", "btn", t("editor.cancel"));
   cancel.type = "button";
-  const submit = el("button", "btn primary", options.confirmLabel ?? "Upload");
+  const submit = el("button", "btn primary", options.confirmLabel ?? t("editor.submit"));
   submit.type = "button";
   actions.append(cancel, submit);
   root.appendChild(actions);
@@ -224,8 +225,8 @@ export function createEditor(options) {
     author.disabled = r.authorForced || busy;
     identifier.value = r.identifier;
     identifier.disabled = r.identifierForced;
-    identifier.title = r.identifierForced ? "Set by the catalog" : "";
-    author.title = r.authorForced ? "Set by the catalog" : "";
+    identifier.title = r.identifierForced ? t("editor.forcedFieldTitle") : "";
+    author.title = r.authorForced ? t("editor.forcedFieldTitle") : "";
     for (const c of [title, version, gameVersion, description]) c.disabled = busy;
     for (const { tag, chip } of chips) {
       chip.setAttribute("aria-pressed", String(selectedTags.has(tag)));
@@ -243,8 +244,8 @@ export function createEditor(options) {
     if (has && pickerImg.getAttribute("src") !== src) pickerImg.src = src;
     else if (!has) pickerImg.removeAttribute("src");
     picker.setAttribute("aria-label", remote
-      ? `Mod image: ${remote.label.toLowerCase()} (kept unless you choose another PNG or JPEG)`
-      : "Mod image (PNG or JPEG)");
+      ? t("editor.imagePickerLabelCurrent", { label: remote.label.toLowerCase() })
+      : t("editor.imagePickerLabel"));
     submit.disabled = busy || form.title.trim().length === 0 || r.author.trim().length === 0;
     cancel.disabled = busy;
     renderPreview();
@@ -266,26 +267,26 @@ export function createEditor(options) {
     try {
       bytes = new Uint8Array(await file.arrayBuffer());
     } catch {
-      say(`“${file.name}” could not be read.`);
+      say(t("editor.imageUnreadable", { name: file.name }));
       return;
     }
     const mime = sniffImageMime(bytes);
     if (!mime) {
-      say(`“${file.name}” is not an image (PNG or JPEG).`);
+      say(t("editor.imageNotAnImage", { name: file.name }));
       return;
     }
     if (imageVerdict(bytes.length) === "reject") {
-      say(`Image is ${kib(bytes.length)} KiB; the hard limit is ${IMAGE_HARD_LIMIT / 1024 / 1024} MiB. Choose a smaller image.`);
+      say(t("editor.imageTooLarge", { kib: kib(bytes.length), limit: IMAGE_HARD_LIMIT / 1024 / 1024 }));
       return;
     }
     if (imageVerdict(bytes.length) === "downscale") {
-      say(`Image is bigger than 512 KiB, it will be downscaled before uploading.`);
+      say(t("editor.imageDownscale"));
     }
     let prepared;
     try {
       prepared = await downscale(bytes, mime);
     } catch {
-      say(`“${file.name}” could not be decoded as an image.`);
+      say(t("editor.imageUndecodable", { name: file.name }));
       return;
     }
     image.touched = true;
@@ -332,7 +333,7 @@ export function createEditor(options) {
     picker.classList.remove("over");
     if (busy) return;
     const file = [...(e.dataTransfer?.files ?? [])].find((f) => /\.(png|jpe?g)$/i.test(f.name) || /^image\/(png|jpeg)$/.test(f.type));
-    if (!file) say("Drop an image file (PNG or JPEG) on the square, or click it to browse.");
+    if (!file) say(t("editor.imageDropNothing"));
     else loadImage(file);
   });
 

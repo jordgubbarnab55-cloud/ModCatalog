@@ -167,11 +167,12 @@ test("checkToken: 200 gives the identity, sending the bearer token", async () =>
   assert.equal(seen.url, "https://w/whoami");
 });
 
-test("checkToken: 401 is a rejected token and carries the server's reason", async () => {
-  const r = await checkToken("u", "t", fakeFetch(401, { error: "this token predates verified author names; mint a new one with /token in Discord" }));
+test("checkToken: 401 is a rejected token with the page's own wording, not the server's", async () => {
+  const r = await checkToken("u", "t", fakeFetch(401, { error: "server-side wording that must not be shown" }));
   assert.equal(r.ok, false);
   assert.equal(r.rejected, true);
-  assert.match(r.message, /predates verified author names/);
+  assert.doesNotMatch(r.message, /server-side wording/);
+  assert.match(r.message, /rejected that token/);
   const plain = await checkToken("u", "t", fakeFetch(401, undefined));
   assert.equal(plain.rejected, true);
   assert.match(plain.message, /\/token/);

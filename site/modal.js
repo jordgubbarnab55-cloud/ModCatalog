@@ -3,6 +3,8 @@
 // trap, and a stack so only the topmost modal answers Esc and Tab. Opening and
 // closing are animated (see `MOTION`).
 
+import { t } from "./text-lib.js";
+
 /** Creates an element; `content` is set as text. */
 export function el(tag, cls, content) {
   const node = document.createElement(tag);
@@ -104,7 +106,7 @@ export function openModal({ label, className = "", panelClass = "modal", closabl
   panel.setAttribute("aria-label", label);
   const x = el("button", "lbx-close", "✕");
   x.type = "button";
-  x.setAttribute("aria-label", "Close");
+  x.setAttribute("aria-label", t("modal.closeLabel"));
   panel.appendChild(x);
   scrim.appendChild(panel);
 

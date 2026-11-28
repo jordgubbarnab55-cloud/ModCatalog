@@ -27,24 +27,21 @@
 //     (the Worker deletes all of the clicker's tokens)
 // The Worker's /discord endpoint dispatches all three (worker/src/index.js).
 
+import { text } from "./bot-text.mjs";
+
 const API = "https://discord.com/api/v10";
 
 // The message payload: explanatory content + one action row with the three
 // buttons. `buildModsMessage` is exported so a test can assert the shape.
 export function buildModsMessage() {
   return {
-    content:
-      "**Share a mod** — click **Upload or update a mod** and the bot gives you " +
-      "a private link to the website's uploader. The link works **once** and " +
-      "expires in 5 minutes. **Check upload status** shows whether your last " +
-      "uploads are waiting, published or rejected. **Sign out everywhere** " +
-      "revokes your site login (and your `/token` token) on all devices.",
+    content: text("mods_message.content"),
     components: [{
       type: 1, // one action row with all three buttons
       components: [
-        { type: 2, style: 1, label: "Upload or update a mod", custom_id: "mods_upload" },
-        { type: 2, style: 2, label: "Check upload status", custom_id: "mods_status" },
-        { type: 2, style: 2, label: "Sign out everywhere", custom_id: "mods_signout" },
+        { type: 2, style: 1, label: text("mods_message.upload_button"), custom_id: "mods_upload" },
+        { type: 2, style: 2, label: text("mods_message.status_button"), custom_id: "mods_status" },
+        { type: 2, style: 2, label: text("mods_message.signout_button"), custom_id: "mods_signout" },
       ],
     }],
   };

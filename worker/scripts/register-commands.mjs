@@ -25,6 +25,7 @@
 
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { text } from "./bot-text.mjs";
 
 const API = "https://discord.com/api/v10";
 
@@ -37,7 +38,7 @@ const API = "https://discord.com/api/v10";
 export const COMMANDS = [
   {
     name: "token",
-    description: "Mint a new upload token (a new mint invalidates the previous one)",
+    description: text("commands.token_description"),
   },
 ];
 

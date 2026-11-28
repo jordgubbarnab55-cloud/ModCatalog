@@ -10,6 +10,8 @@ HTML**. The upload flow is in `docs/upload-flow.md`.
 |---|---|
 | `index.html` | Page, styles, icon sprite, boot code |
 | `catalog-lib.js` | Pure helpers for cards and filters |
+| `text.js` | Every user-visible string of the page (`TEXT`) |
+| `text-lib.js` | `t`, `fmt`, `plural`, `applyText`: reading `text.js` |
 | `modal.js` | Modal helper and motion |
 | `upload-*.js`, `zip-lib.js`, `trailer.js` (read-only) | Upload flow (`docs/upload-flow.md`) |
 | `config.json` | `{"title", "uploadUrl", ...}`, the deployer's settings |
@@ -18,6 +20,41 @@ HTML**. The upload flow is in `docs/upload-flow.md`.
 | `downloads.json` | Generated at deploy time (gitignored, optional); per-mod download counts |
 | `upload.html` | Redirect to `index.html#upload` |
 | `icons/*.svg` | Vendored `lucide-static` files |
+
+## Wording (`text.js`)
+
+All user-visible wording lives in `site/text.js`, one `export const TEXT`
+grouped by area (`page`, `catalog`, `meta`, `details`, `modal`, `common`,
+`notConfigured`, `login`, `check`, `token`, `choice`, `picker`, `package`,
+`selection`, `zip`, `editor`, `send`, `errors`). A value is one string;
+`
+` starts a new line; `{name}` marks a value the code fills in; text that
+differs by a count has one key per variant (`countOne`, `countOther`).
+Not in it: the catalog title and description (`config.json`), mod data
+(`catalog.json`), console output, the `✕` close glyphs, the byte and count
+unit symbols (`KB`, `k`) and the `trailer.js` error details.
+
+- **Scripts** call `t("group.key", { name: value })` (`text-lib.js`). `fmt`
+  throws when a placeholder has no value, and `t` throws on an unknown key,
+  so a typo fails loudly instead of rendering blank. `plural(count, base)`
+  picks `base + "One"` for 1, else `base + "Other"`.
+- **Static HTML** has no English in it. An element carries `data-text="key"`
+  for its text, or `data-text-<attribute>="key"` for an attribute
+  (`data-text-placeholder`, `data-text-aria-label`, `data-text-title`).
+  `applyText(document)` fills them, including the `<title>`, as the first
+  statement of the page's module script, then adds `text-ready` to `<html>`.
+  Until then `html:not(.text-ready) body` is `visibility: hidden`, so the
+  page never shows empty labels. Static elements take texts without
+  placeholders.
+- **Worker replies** are never shown verbatim. `statusMessage(status)` and
+  the redeem and `/whoami` checks pick text by HTTP status
+  (`errors.upload.<status>`, `errors.whoami.<status>`, `errors.redeem.<status>`
+  and, for a 410, `errors.redeem.410.<reason>`), else `errors.serverError`
+  (5xx) or `errors.unexpected`, both with the status code; a lost connection
+  is `errors.network`.
+- `worker/test/text.test.js` checks that every key used by `index.html` and
+  the scripts exists, that each call passes the values its text needs, and
+  that `index.html` holds no hard-coded visible text.
 
 ## Download and cover rules
 
@@ -103,7 +140,7 @@ animation. No motion under `prefers-reduced-motion: reduce`.
 ### Header
 
 The centred title is `site/config.json` `title`, else the catalog's `name`,
-else "Mod Catalog" (`catalogTitle`); it also sets the tab `<title>`. Below it:
+else `page.defaultTitle` (`catalogTitle`); it also sets the tab `<title>`. Below it:
 the count line and the "Upload a mod" button. The catalog `description` is not
 shown.
 

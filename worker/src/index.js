@@ -20,6 +20,7 @@ import {
 } from "./auth.js";
 import { chargeQuota, refundQuota } from "./quota.js";
 import { scheduleDelete, deleteLinkedReplies, sweepDue } from "./ephemeral.js";
+import { text } from "./messages.js";
 import {
   recordWaiting, validReport, storeResults, recentUploads, statusMessage,
   MAX_RESULTS, MAX_RESULTS_BODY,
@@ -206,9 +207,7 @@ async function handleDiscord(request, env, fetchImpl, ctx) {
     // (re-minting is also the revoke path); web tokens are left alone.
     const token = await mintManualToken(env.DB, { discordId, username, now: new Date() });
     return reply(
-      "## 🔑 Your upload token:\n" + "```\n" + token + "\n```\n" +
-      "**This token is only shown once. Copy it before you dismiss this message.**\n" +
-      "If you need a new token, or want to revoke your existing one, just regenerate a new one. The old one becomes invalid.",
+      text("replies.token", { token }),
       undefined, { tokenHash: await sha256Hex(token) });
   }
 
@@ -240,16 +239,15 @@ function replier(body, env, ctx) {
 async function handleModsUpload(body, env, reply) {
   const { discordId, username } = interactionUser(body);
   if (!discordId) return json({ error: "missing user id" }, 400);
-  if (!username) return reply("I couldn't find your Discord account name, so I can't sign you in.");
+  if (!username) return reply(text("replies.missing_username"));
   const res = await mintLoginCode(env.DB, { discordId, username, now: new Date() });
-  if (res.limited) return reply("You're clicking too fast, try again in a minute.");
+  if (res.limited) return reply(text("replies.clicking_too_fast"));
   return reply(
-    "This link signs you in to the catalog uploader. " +
-    "It works once and expires in 5 minutes. Don't share it.",
+    text("replies.login_link"),
     [{
       type: 1,
       components: [{
-        type: 2, style: 5, label: "Open the uploader",
+        type: 2, style: 5, label: text("replies.login_link_button"),
         url: loginLinkUrl(env.SITE_URL, res.code),
       }],
     }],
@@ -262,7 +260,7 @@ async function handleModsSignout(body, env, reply) {
   const { discordId } = interactionUser(body);
   if (!discordId) return json({ error: "missing user id" }, 400);
   await revokeAllTokens(env.DB, discordId);
-  return reply("Signed out everywhere. Your /token token and all browser sessions are revoked.");
+  return reply(text("replies.signed_out"));
 }
 
 // The #mods channel's "Check upload status" button: the clicker's last 3

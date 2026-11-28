@@ -2,6 +2,8 @@
 // status" button shows. The Worker records an upload as 'waiting' when it
 // queues it; the runner reports the outcome to POST /uploads/results.
 
+import { text } from "./messages.js";
+
 const KEEP_PER_USER = 20;
 const RECENT = 3;
 export const MAX_RESULTS = 20;       // reports per request
@@ -56,27 +58,40 @@ export function cleanText(text, limit) {
 }
 
 function describe(row) {
-  const name = row.title
-    ? `**${cleanText(row.title, 60)}**${row.version ? ` v${cleanText(row.version, 20)}` : ""}`
-    : `**${cleanText(row.label, 60)}**`;
-  return name;
+  if (!row.title) {
+    const label = cleanText(row.label, 60);
+    return text("status.name_label", { label });
+  }
+  const title = cleanText(row.title, 60);
+  if (!row.version) return text("status.name_titled", { title });
+  const version = cleanText(row.version, 20);
+  return text("status.name_titled_version", { title, version });
 }
 
 function statusText(row, siteUrl) {
-  if (row.status === "published")
-    return `✅ Published${siteUrl ? ` (<${siteUrl}>)` : ""}`;
-  if (row.status === "rejected")
-    return `❌ Rejected: ${cleanText(row.reason || "no reason given", 200)}`;
-  return "⏳ Waiting to be processed";
+  if (row.status === "published") {
+    if (!siteUrl) return text("status.published");
+    return text("status.published_with_site", { site_url: siteUrl });
+  }
+  if (row.status === "rejected") {
+    const reason = cleanText(row.reason || text("status.no_reason"), 200);
+    return text("status.rejected", { reason });
+  }
+  return text("status.waiting");
 }
 
 // The ephemeral reply of the status button (newest first).
 export function statusMessage(rows, siteUrl) {
-  if (!rows.length)
-    return "You haven't uploaded anything yet. Use **Upload or update a mod** to share one.";
+  if (!rows.length) return text("status.empty");
   const lines = rows.map((row, i) => {
-    const ts = Math.floor(Date.parse(row.uploaded_at) / 1000);
-    return `${i + 1}. <t:${ts}:f> (<t:${ts}:R>)\n${describe(row)}: ${statusText(row, siteUrl)}`;
-  });
-  return `**Your last ${rows.length === 1 ? "upload" : `${rows.length} uploads`}**\n${lines.join("\n")}`.slice(0, 2000);
+    const index = i + 1;
+    const timestamp = Math.floor(Date.parse(row.uploaded_at) / 1000);
+    const name = describe(row);
+    const status = statusText(row, siteUrl);
+    return text("status.entry", { index, timestamp, name, status });
+  }).join("\n");
+  const message = rows.length === 1
+    ? text("status.header_one", { lines })
+    : text("status.header_many", { count: rows.length, lines });
+  return message.slice(0, 2000);
 }

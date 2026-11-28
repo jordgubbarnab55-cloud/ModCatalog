@@ -11,6 +11,10 @@ validate a token and to show the author name the upload will carry.
 `401 {"error"}` for a missing / unknown / revoked / expired token
 (rejected the same way on `/upload`).
 
+All user-facing wording (ephemeral replies, button labels, the status reply)
+comes from `bot-text.json` at the repo root (`docs/worker.md`); the error
+strings in the tables below are API responses and live in the code.
+
 ## `POST /uploads/results` (runner only)
 
 The `Process inbox` workflow reports each upload's outcome here; it feeds the
