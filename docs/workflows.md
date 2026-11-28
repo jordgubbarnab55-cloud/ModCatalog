@@ -82,7 +82,9 @@ The only deploy path. Needs a checkout, Python and `GH_TOKEN`.
 3. `python build.py downloads`: fresh `site/downloads.json`. A failure is a
    warning, never a blocked deploy; the page then hides the counts.
 4. `actions/upload-pages-artifact@v4` (path `site`) and
-   `actions/deploy-pages@v4`.
+   `actions/deploy-pages@v4`. A failed deploy is retried once after 15 s
+   with a warning, because GitHub can briefly report no artifact right
+   after the upload; the run fails only if the retry fails too.
 
 The inline icon sprite in `site/index.html` is committed, not generated at
 deploy time; `tests/test_site_icons.py` fails when it is stale.

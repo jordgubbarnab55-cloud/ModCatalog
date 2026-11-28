@@ -22,5 +22,20 @@ runs:
       with:
         path: site
 
+    # GitHub can briefly report no artifact right after the upload; one
+    # delayed retry covers that. A real failure still fails the second try.
     - name: Deploy to GitHub Pages
+      id: deploy
+      continue-on-error: true
+      uses: actions/deploy-pages@v4
+
+    - name: Wait before retrying the deploy
+      if: steps.deploy.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::Pages deploy failed; retrying in 15 s"
+        sleep 15
+
+    - name: Deploy to GitHub Pages (retry)
+      if: steps.deploy.outcome == 'failure'
       uses: actions/deploy-pages@v4
