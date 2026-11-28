@@ -128,7 +128,10 @@ The page mirrors the app.
 
 A card click (not the download button) opens a 240 px high panel (about
 839 px wide): a cover at the cards' 3:2 ratio (about 357 px wide), wrapped
-description, Tags chips, File and Size. The title and author line are
+description, then a row of Tags chips with Downloads right-aligned (the
+count, plus the latest version's when it differs; shown only once
+`downloads.json` has an entry), and a row of File with Size right-aligned.
+The title and author line are
 vertically centred in the header. The ratio lives in the `--cover-ratio` and
 `--cover-ratio-num` custom properties, which the cards and the panel share.
 Esc, scrim click or ✕ closes it and returns focus to the card. Below 760 px

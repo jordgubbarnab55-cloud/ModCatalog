@@ -443,11 +443,11 @@
     .lbx-sep { height: 1px; margin: 2px 0 4px; background: var(--layer2-border); }
     .lbx-label { font-size: 11px; color: var(--fg2); }
     .lbx-value { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .lbx-tags { display: grid; grid-template-columns: 48px 1fr; }
+    .lbx-tags { display: grid; grid-template-columns: 48px 1fr; flex: 1 1 auto; min-width: 0; }
     .lbx-tags .wrap { display: flex; flex-wrap: wrap; }
-    .lbx-file { display: flex; justify-content: space-between; gap: 12px; }
-    .lbx-file > span { display: flex; gap: 8px; min-width: 0; }
-    .lbx-dl { display: flex; gap: 8px; min-width: 0; }
+    .lbx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .lbx-pair { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .lbx-dl { flex: none; margin-left: auto; }
     .tag {
         margin-right: 6px;
         padding: 2px 8px;
@@ -1185,32 +1185,34 @@
 
         const foot = h('div', 'lbx-foot');
         foot.appendChild(h('div', 'lbx-sep'));
+        // Tags on the left and the download count on the right share a row,
+        // laid out like the File / Size row below it.
+        const tagRow = h('div', 'lbx-row');
         if (mod.tags.length > 0) {
-            const row = h('div', 'lbx-tags');
+            const tags = h('div', 'lbx-tags');
             const wrap = h('div', 'wrap');
             for (const tag of mod.tags) wrap.appendChild(h('span', 'tag', tag));
-            row.append(h('span', 'lbx-label', t('details.tags')), wrap);
-            foot.appendChild(row);
+            tags.append(h('span', 'lbx-label', t('details.tags')), wrap);
+            tagRow.appendChild(tags);
         }
-        const file = h('div', 'lbx-file');
-        const left = h('span');
-        left.append(h('span', 'lbx-label', t('details.file')), h('span', 'lbx-value', fileNameOf(mod.file)));
-        const size = h('span');
-        size.append(h('span', 'lbx-label', t('details.size')), h('span', 'lbx-value', formatBytes(mod.size)));
-        file.append(left, size);
-        foot.appendChild(file);
         const dlEntry = downloadsMap === null ? null : downloadsMap.get(mod.id);
         if (dlEntry) {
             let text = formatCount(dlEntry.total);
             if (dlEntry.latest !== undefined && dlEntry.latest !== dlEntry.total) {
                 text = t('details.downloadsWithLatest', { total: text, latest: formatCount(dlEntry.latest) });
             }
-            const dl = h('div', 'lbx-dl');
-            const dls = h('span');
+            const dls = h('span', 'lbx-pair lbx-dl');
             dls.append(h('span', 'lbx-label', t('details.downloads')), h('span', 'lbx-value', text));
-            dl.append(dls);
-            foot.appendChild(dl);
+            tagRow.appendChild(dls);
         }
+        if (tagRow.childElementCount > 0) foot.appendChild(tagRow);
+        const file = h('div', 'lbx-row');
+        const left = h('span', 'lbx-pair');
+        left.append(h('span', 'lbx-label', t('details.file')), h('span', 'lbx-value', fileNameOf(mod.file)));
+        const size = h('span', 'lbx-pair');
+        size.append(h('span', 'lbx-label', t('details.size')), h('span', 'lbx-value', formatBytes(mod.size)));
+        file.append(left, size);
+        foot.appendChild(file);
 
         panel.append(coverBox('lbx-cover', mod), head, desc, foot);
         panel.querySelector('.lbx-close').focus({ preventScroll: true });
