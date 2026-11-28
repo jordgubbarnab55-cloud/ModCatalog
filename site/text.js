@@ -39,7 +39,6 @@ export const TEXT = {
     cardLabel: "Details for {name}",
     downloadTitle: "Download {name}",
     downloadWithSize: "Download · {size}",
-    noDescription: "No description",
   },
 
   // The line under a mod's name: author, version, game version.

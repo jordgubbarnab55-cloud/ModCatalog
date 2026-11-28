@@ -251,7 +251,6 @@
         line-height: 1.45;
         color: var(--fg2);
     }
-    .ldesc.none { font-style: italic; color: var(--fg3); }
     .card:hover .info, .card:focus-visible .info, .card:has(a:focus-visible) .info { opacity: 0; }
     .card:hover .lov, .card:focus-visible .lov, .card:has(a:focus-visible) .lov { opacity: 1; transform: none; }
 
@@ -1163,7 +1162,7 @@
         }
         const lov = h('div', 'lov');
         lov.setAttribute('aria-hidden', 'true');
-        lov.appendChild(h('div', mod.description ? 'ldesc' : 'ldesc none', mod.description || t('catalog.noDescription')));
+        lov.appendChild(h('div', 'ldesc', mod.description));
         card.appendChild(lov);
         card.addEventListener('click', (e) => {
             if (!e.target.closest('.dlbtn')) openDetails(mod, card);

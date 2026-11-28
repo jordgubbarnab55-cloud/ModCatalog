@@ -120,8 +120,8 @@ The page mirrors the app.
 - Hovering or focusing a card (or its download link) fades the info column
   out under a dark blurred panel (`.lov`) that slides up 10 px over the cover
   and info column, not the button, and shows the description clamped to 3
-  lines, or an italic "No description". The panel is `aria-hidden` and is not
-  built for the upload editor's preview card.
+  lines (the panel is empty when there is none). The panel is `aria-hidden`
+  and is not built for the upload editor's preview card.
 - 2 cards per row, 1 on narrow screens, catalog order.
 
 ### Details lightbox (`ModDetailsDialog`)
