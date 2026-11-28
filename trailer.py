@@ -46,8 +46,14 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
 PNG_MIME = "image/png"
 JPEG_MIME = "image/jpeg"
+WEBP_MIME = "image/webp"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 JPEG_MAGIC = b"\xff\xd8\xff"
+
+def is_webp(data: bytes) -> bool:
+    """A RIFF container whose form type is WEBP (bytes 4..7 are the size)."""
+    return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
 
 _GUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
@@ -202,7 +208,9 @@ def validate_metadata(meta: dict) -> dict:
             raise TrailerError("ImageMimeMismatch", "mime is image/png but the data is not a PNG")
         if mime == JPEG_MIME and not data.startswith(JPEG_MAGIC):
             raise TrailerError("ImageMimeMismatch", "mime is image/jpeg but the data is not a JPEG")
-        if mime not in (PNG_MIME, JPEG_MIME):
+        if mime == WEBP_MIME and not is_webp(data):
+            raise TrailerError("ImageMimeMismatch", "mime is image/webp but the data is not a WebP")
+        if mime not in (PNG_MIME, JPEG_MIME, WEBP_MIME):
             raise _violation(f'unsupported image mime "{mime}"')
         image = {"mime": mime, "data": bytes(data)}
     return {**s, "guid": guid, "identifier": identifier, "tags": tags, "image": image}

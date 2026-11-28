@@ -83,7 +83,8 @@ The `sha256` is of the full, reassembled file (the workflow verifies it).
 Order the `files` entries the way you want them inside the package zip.
 `metadata` is optional; it is the trailer metadata (`title`, `author`,
 `description`, `version`, `game_version`, `tags`, optional `identifier` (=
-update that mod; absent = a new mod), optional `image` = `{mime, data}` or
+update that mod; absent = a new mod), optional `image` = `{mime, data}` (PNG, JPEG, WebP, GIF or BMP, at most
+4 MiB; the runner converts it to a WebP of at most 150 KB) or
 null; a `guid` is ignored; schema and semantics in `mod-contract/upload.md`).
 The workflow validates it with the trailer's limits, writes it into the
 `.utoc` and rejects the set when it is invalid, an update targets an unknown

@@ -82,6 +82,7 @@ import zipfile
 from datetime import datetime, timezone
 from typing import NamedTuple
 
+import covers
 import trailer
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -101,7 +102,12 @@ MANIFEST_PART = "manifest.json"
 DEFAULT_CATALOG_NAME = "Mod Catalog"
 DEFAULT_CATALOG_DESCRIPTION = "Community mod catalog for ModManager (and anyone else who wants the mods)."
 
-IMAGE_EXT = {"image/png": ".png", "image/jpeg": ".jpg"}
+IMAGE_EXT = {"image/webp": ".webp", "image/png": ".png", "image/jpeg": ".jpg"}
+
+# Mimes an upload manifest may declare for `image`; every one is converted to
+# WebP (`convert_cover`) before it is stored.
+UPLOAD_IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp",
+                        "image/gif": "gif", "image/bmp": "bmp"}
 
 SET_REQUIRED = (".utoc", ".ucas", ".pak")
 SET_EXTENSIONS = SET_REQUIRED + (".sig",)
@@ -555,10 +561,41 @@ def parse_upload_metadata(obj) -> dict:
         else:
             raise PackageError(bot_text("rejections.metadata_image_shape"))
     try:
-        trailer.validate_metadata({**meta, "image": meta.get("image")})
+        trailer.validate_metadata({**meta, "image": None})
+        if meta.get("image") is not None:
+            check_upload_image(meta["image"])
     except trailer.TrailerError as ex:
         raise PackageError(bot_text("rejections.metadata_invalid", kind=ex.kind, error=ex)) from ex
     return meta
+
+
+def check_upload_image(image: dict) -> None:
+    """An upload's `image` may be any of `UPLOAD_IMAGE_FORMATS`, at most the
+    trailer's 4 MiB, with bytes of the declared format; it is converted to a
+    WebP cover later. Raises trailer.TrailerError."""
+    data, mime = image["data"], image["mime"]
+    if len(data) > trailer.MAX_IMAGE_BYTES:
+        raise trailer.TrailerError("ImageTooLarge", f"image is {len(data)} bytes; the hard limit is {trailer.MAX_IMAGE_BYTES}")
+    if mime not in UPLOAD_IMAGE_FORMATS:
+        raise trailer.TrailerError("SchemaViolation", f'unsupported image mime "{mime}"')
+    if covers.sniff_format(data) != UPLOAD_IMAGE_FORMATS[mime]:
+        raise trailer.TrailerError("ImageMimeMismatch", f"mime is {mime} but the data is not that format")
+
+
+def convert_cover(image: dict, encoder=None) -> dict:
+    """The stored form of a cover: `{"mime": "image/webp", "data"}`, a still
+    WebP of at most `covers.MAX_BYTES` (`covers.normalize`). `encoder` defaults
+    to ImageMagick. Raises PackageError when the image cannot be converted;
+    covers.EncoderUnavailable when the encoder is missing."""
+    try:
+        data = covers.normalize(image["data"], encoder or covers.ImageMagick())
+    except covers.CoverError as ex:
+        if ex.kind == "unrecognized":
+            raise PackageError(bot_text("rejections.cover_unrecognized")) from ex
+        if ex.kind == "too_large":
+            raise PackageError(bot_text("rejections.cover_too_large", limit=covers.MAX_BYTES // 1024)) from ex
+        raise PackageError(bot_text("rejections.cover_undecodable", detail=ex.detail)) from ex
+    return {"mime": trailer.WEBP_MIME, "data": data}
 
 
 class Uploader(NamedTuple):
@@ -626,7 +663,7 @@ def package_fields(metadata: dict | None, existing: dict | None) -> dict:
 
 
 def apply_metadata(utoc: bytes, metadata: dict | None, existing: dict | None, *,
-                   author: str, identifier: str, fallback_cover=None) -> bytes:
+                   author: str, identifier: str, fallback_cover=None, cover_encoder=None) -> bytes:
     """The one place a stored trailer is written: returns the .utoc with the
     package's metadata as its trailer.
 
@@ -639,7 +676,8 @@ def apply_metadata(utoc: bytes, metadata: dict | None, existing: dict | None, *,
     (`fallback_cover()`) comes first and the package's own cover is used only
     when the mod has none; otherwise (a new mod, or no manifest metadata, where the
     package's trailer is the uploader's intent) the package's own cover is kept
-    and `fallback_cover()` supplies one only when the package has none."""
+    and `fallback_cover()` supplies one only when the package has none.
+    Whichever cover results is converted to a WebP (`convert_cover`) first."""
     fields = package_fields(metadata, existing)
     meta = {k: fields[k] for k in ("title", "description", "version", "game_version", "tags")}
     meta["author"] = author
@@ -656,6 +694,8 @@ def apply_metadata(utoc: bytes, metadata: dict | None, existing: dict | None, *,
             meta["image"] = own
             if own is None and fallback_cover is not None:
                 meta["image"] = fallback_cover()
+    if meta["image"] is not None:
+        meta["image"] = convert_cover(meta["image"], cover_encoder)
     try:
         return trailer.write_trailer(utoc, meta)[0]
     except trailer.TrailerError as ex:
@@ -1255,13 +1295,14 @@ class Processor:
 
     def __init__(self, client: PackageClient, owner: str, repo: str,
                  admins: set[str], catalog_path: pathlib.Path,
-                 config_path: pathlib.Path = CONFIG_DEFAULT):
+                 config_path: pathlib.Path = CONFIG_DEFAULT, cover_encoder=None):
         self.client = client
         self.owner = owner
         self.repo = repo
         self.admins = admins
         self.catalog_path = catalog_path
         self.config_path = config_path
+        self.cover_encoder = cover_encoder or covers.ImageMagick()
         self._content: dict[str, str | None] = {}  # entry file URL -> content_hash (None = unknown)
         self.results: list[dict] = []  # this run's outcome events (--results-file)
 
@@ -1355,7 +1396,8 @@ class Processor:
                 members[utoc_name] = apply_metadata(
                     members[utoc_name], staged.metadata, existing, author=author,
                     identifier=target.identifier,
-                    fallback_cover=(lambda: self._current_cover(target.entry)) if target.entry else None)
+                    fallback_cover=(lambda: self._current_cover(target.entry)) if target.entry else None,
+                    cover_encoder=self.cover_encoder)
                 make_package_zip(members, tmp)
                 meta = validate_package(tmp)
             except PackageError as ex:

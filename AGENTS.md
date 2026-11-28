@@ -22,6 +22,7 @@ tokens; there are no other accounts.
 
 ```
 build.py            catalog pipeline: process / rebuild / retitle / notify (stdlib only)
+covers.py           cover normalization to WebP (stdlib only; calls ImageMagick)
 trailer.py          .utoc trailer read/write/validate (stdlib only)
 bot-text.json       every text the Discord bot sends (Worker, #mods message, forum, rejections)
 site/               static page + generated catalog.json (no build step)
@@ -65,10 +66,16 @@ owner's deployment runbook.
 - Never commit package zips or cover images. Releases are the storage.
 - The page never fetches package bytes at render time; downloads start only
   on click.
-- Python is stdlib only, the Worker has zero runtime dependencies, the site
-  has no build step, framework or CDN.
+- Python is stdlib only (no Python packages), the Worker has zero runtime
+  dependencies, the site has no build step, framework or CDN. The one
+  exception is the external ImageMagick program `covers.py` runs to convert
+  covers to WebP; workflows that run `build.py process` install it with apt.
+- Every published cover is a still WebP of at most 150 KB, whatever was
+  uploaded.
 - The Python and JS trailer implementations stay in lockstep with the C#
   reference through the shared fixtures; when they disagree the C# wins.
+  The one known gap: the contract allows `image/webp` covers, which the C#
+  reader does not accept yet.
 - Comments describe current code only (`docs/conventions.md`). Rationale for
   a change goes in the commit message or your summary.
 
@@ -140,7 +147,7 @@ package-shape rules.
 
 | Area | Constraint |
 |---|---|
-| `build.py`, `trailer.py` | stdlib only; deterministic output |
+| `build.py`, `trailer.py`, `covers.py` | stdlib only (no Python packages); deterministic output. `covers.py` may call the external ImageMagick program, injectable so tests run without it |
 | `worker/` | zero runtime dependencies; no GitHub calls on `/discord`; no parsing in the Worker |
 | `site/` | no build step, framework, CDN or external JS; no package bytes at render time |
 | `site/catalog.json` | generated; never hand-edited |

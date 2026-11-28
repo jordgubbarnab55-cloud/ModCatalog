@@ -25,6 +25,8 @@ const MAX_TITLE = 256, MAX_AUTHOR = 256, MAX_DESCRIPTION = 16384, MAX_VERSION = 
   MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+const RIFF_MAGIC = [0x52, 0x49, 0x46, 0x46];
+const WEBP_FORM = [0x57, 0x45, 0x42, 0x50];
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STRING_FIELDS = ["title", "author", "description", "version", "game_version", "guid", "identifier"];
 
@@ -73,6 +75,9 @@ function startsWith(bytes, prefix, at = 0) {
   for (let i = 0; i < prefix.length; i++) if (bytes[at + i] !== prefix[i]) return false;
   return true;
 }
+
+/** A RIFF container whose form type is WEBP (bytes 4..7 are the size). */
+const isWebp = (data) => startsWith(data, RIFF_MAGIC) && startsWith(data, WEBP_FORM, 8);
 
 function indexOfMagic(bytes, from) {
   for (let i = from; i <= bytes.length - MAGIC_BYTES.length; i++)
@@ -182,7 +187,8 @@ export function validateMetadata(meta) {
     if (data.length > MAX_IMAGE_BYTES) throw new TrailerError("ImageTooLarge", `image is ${data.length} bytes; the hard limit is ${MAX_IMAGE_BYTES}`);
     if (mime === "image/png" && !startsWith(data, PNG_MAGIC)) throw new TrailerError("ImageMimeMismatch", "mime is image/png but the data is not a PNG");
     if (mime === "image/jpeg" && !startsWith(data, JPEG_MAGIC)) throw new TrailerError("ImageMimeMismatch", "mime is image/jpeg but the data is not a JPEG");
-    if (mime !== "image/png" && mime !== "image/jpeg") throw violation(`unsupported image mime "${mime}"`);
+    if (mime === "image/webp" && !isWebp(data)) throw new TrailerError("ImageMimeMismatch", "mime is image/webp but the data is not a WebP");
+    if (mime !== "image/png" && mime !== "image/jpeg" && mime !== "image/webp") throw violation(`unsupported image mime "${mime}"`);
     image = { mime, data };
   }
   return { ...s, guid, identifier, tags, image };

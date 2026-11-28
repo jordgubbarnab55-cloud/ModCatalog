@@ -1,0 +1,16 @@
+name: Install the cover image encoder
+
+# Installs ImageMagick, the external program covers.py calls to turn uploaded
+# images into WebP. Every workflow that runs `build.py process` needs it.
+# Fails the job when the installed ImageMagick cannot write WebP.
+
+runs:
+  using: composite
+  steps:
+    - name: Install ImageMagick
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y imagemagick
+        if command -v magick >/dev/null; then magick -list format; else convert -list format; fi | grep -E '^ *WEBP\*? ' \
+          || { echo "::error::ImageMagick has no WebP support"; exit 1; }

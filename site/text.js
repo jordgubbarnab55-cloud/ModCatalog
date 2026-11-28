@@ -219,7 +219,7 @@ export const TEXT = {
     previewTitle: "Mod name",
     previewAuthor: "Author",
     forcedFieldTitle: "Set by the catalog",
-    imagePickerLabel: "Mod image (PNG or JPEG)",
+    imagePickerLabel: "Mod image (PNG, JPEG, WebP, GIF or BMP)",
     imagePickerLabelCurrent: "Mod image: {label} (kept unless you choose another image)",
     currentCover: "Current cover",
     imageInfo: "{mime} · {kib} KiB",
@@ -229,11 +229,12 @@ export const TEXT = {
     updating: "Updating “{name}” ({id}).",
     authorMismatch: "The catalog will publish this mod's author as “{username}” (your Discord username) instead of “{declared}”.",
     imageUnreadable: "“{name}” could not be read.",
-    imageNotAnImage: "“{name}” is not an image (PNG or JPEG).",
+    imageNotAnImage: "“{name}” is not a supported image (PNG, JPEG, WebP, GIF or BMP).",
     imageTooLarge: "Image is {kib} KiB; the hard limit is {limit} MiB. Choose a smaller image.",
+    imageConverting: "Converting the image to WebP…",
     imageDownscale: "Image is bigger than 512 KiB, it will be downscaled before uploading.",
     imageUndecodable: "“{name}” could not be decoded as an image.",
-    imageDropNothing: "Drop an image file (PNG or JPEG) on the square, or click it to browse.",
+    imageDropNothing: "Drop an image file (PNG, JPEG, WebP, GIF or BMP) on the square, or click it to browse.",
   },
 
   // Confirming, sending and the result.

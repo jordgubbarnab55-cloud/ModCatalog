@@ -9,6 +9,7 @@ import {
   deriveIdentifier, resolveForm, buildMetadata, confirmText, doneText, titleFromBase,
   PART_SIZE, partCount, partRange, buildManifest, planRequests, sha256Hex, findPublishedMod,
   MAX_PACKAGE_BYTES, IMAGE_HARD_LIMIT, IMAGE_WARN_BYTES,
+  COVER_MAX_BYTES, COVER_QUALITIES, COVER_SCALES, webpIsAnimated, isFinalCover, fitCover,
 } from "../../site/upload-lib.js";
 
 const f = (name, size = 100) => ({ name, size });
@@ -72,6 +73,71 @@ test("sniffImageMime and imageInfoText", () => {
   assert.equal(sniffImageMime(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
   assert.equal(sniffImageMime(Uint8Array.from([0x47, 0x49, 0x46])), null);
   assert.equal(imageInfoText("image/png", 1536), "image/png · 1.5 KiB");
+});
+
+const ascii = (text) => [...text].map((c) => c.charCodeAt(0));
+const webp = (flags = null, length = 40) => {
+  const bytes = new Uint8Array(length);
+  bytes.set([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WEBP")]);
+  if (flags !== null) bytes.set([...ascii("VP8X"), 10, 0, 0, 0, flags], 12);
+  else bytes.set(ascii("VP8 "), 12);
+  return bytes;
+};
+
+test("sniffImageMime knows WebP, GIF and BMP", () => {
+  assert.equal(sniffImageMime(webp()), "image/webp");
+  assert.equal(sniffImageMime(Uint8Array.from([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WAVE")])), null);
+  assert.equal(sniffImageMime(Uint8Array.from(ascii("GIF89a!"))), "image/gif");
+  assert.equal(sniffImageMime(Uint8Array.from(ascii("GIF87a!"))), "image/gif");
+  const bmp = new Uint8Array(30);
+  bmp.set(ascii("BM"));
+  bmp[14] = 40;
+  assert.equal(sniffImageMime(bmp), "image/bmp");
+  assert.equal(sniffImageMime(Uint8Array.from(ascii("BM"))), null);
+  assert.equal(sniffImageMime(new Uint8Array(30).fill(0x42)), null);
+});
+
+test("webpIsAnimated reads the VP8X animation flag", () => {
+  assert.equal(webpIsAnimated(webp()), false);
+  assert.equal(webpIsAnimated(webp(0x10)), false);
+  assert.equal(webpIsAnimated(webp(0x12)), true);
+});
+
+test("isFinalCover: a still WebP within 150 KB is kept as it is", () => {
+  assert.equal(isFinalCover(webp()), true);
+  assert.equal(isFinalCover(webp(0x12)), false);
+  assert.equal(isFinalCover(webp(null, COVER_MAX_BYTES)), true);
+  assert.equal(isFinalCover(webp(null, COVER_MAX_BYTES + 1)), false);
+  assert.equal(isFinalCover(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])), false);
+});
+
+test("fitCover steps quality down before the size", async () => {
+  assert.equal(COVER_MAX_BYTES, 150 * 1024);
+  const calls = [];
+  const fits = (w, q) => w <= 500 && q <= 0.65;
+  const bytes = await fitCover(1000, 600, async (w, h, q) => {
+    calls.push([w, h, q]);
+    return new Uint8Array(fits(w, q) ? 10 : COVER_MAX_BYTES + 1);
+  });
+  assert.equal(bytes.length, 10);
+  const want = [];
+  for (const [scale, qualities] of [[1, COVER_QUALITIES], [0.75, COVER_QUALITIES], [0.5, COVER_QUALITIES.slice(0, 3)]]) {
+    for (const q of qualities) want.push([Math.round(1000 * scale), Math.round(600 * scale), q]);
+  }
+  assert.deepEqual(calls, want);
+  assert.deepEqual(COVER_SCALES, [1, 0.75, 0.5, 0.35, 0.25]);
+});
+
+test("fitCover gives up when nothing fits or the browser cannot write WebP", async () => {
+  let n = 0;
+  assert.equal(await fitCover(100, 100, async () => { n++; return new Uint8Array(COVER_MAX_BYTES + 1); }), null);
+  assert.equal(n, COVER_QUALITIES.length * COVER_SCALES.length);
+  n = 0;
+  assert.equal(await fitCover(100, 100, async () => { n++; return null; }), null);
+  assert.equal(n, 1);
+  const tiny = [];
+  await fitCover(1, 1, async (w, h) => { tiny.push([w, h]); return null; });
+  assert.deepEqual(tiny, [[1, 1]]);
 });
 
 test("bytesToBase64 handles large arrays", () => {

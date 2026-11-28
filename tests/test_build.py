@@ -21,6 +21,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 import build
+import covers
 import trailer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -98,13 +99,35 @@ def make_image(kind: str = "png") -> dict:
     return {"mime": mime, "data": data}
 
 
+def fake_webp(data: bytes) -> bytes:
+    """A structurally valid still WebP that is a pure function of its input."""
+    payload = hashlib.sha256(data).digest()
+    body = b"WEBP" + b"VP8 " + len(payload).to_bytes(4, "little") + payload
+    return b"RIFF" + len(body).to_bytes(4, "little") + body
+
+
+def webp_of(image: dict) -> dict:
+    """What FakeEncoder turns a cover into."""
+    return {"mime": "image/webp", "data": fake_webp(image["data"])}
+
+
+class FakeEncoder:
+    """Stands in for ImageMagick: every cover becomes `fake_webp` of itself."""
+
+    def encode(self, data, fmt, quality, scale):
+        return fake_webp(data)
+
+
+ENCODER = FakeEncoder()
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self._tmp.name)
         self.catalog = self.root / "site" / "catalog.json"
         self.client = build.LocalClient(self.root)
-        self.processor = build.Processor(self.client, OWNER, REPO, {ADMIN}, self.catalog)
+        self.processor = build.Processor(self.client, OWNER, REPO, {ADMIN}, self.catalog, cover_encoder=ENCODER)
         self.n = 0
 
     def tearDown(self):
@@ -171,14 +194,14 @@ class TestGoodPackage(Base):
         self.assertEqual(e["file"],
                          f"https://github.com/{OWNER}/{REPO}/releases/download/{tag}/Test-Mod-1.0.0.zip")
         self.assertTrue(e["file"].startswith("https://github.com/"))
-        self.assertIn(f"cover-{hashlib.sha256(image['data']).hexdigest()[:8]}.png", e["cover"])
+        self.assertIn(f"cover-{hashlib.sha256(webp_of(image)['data']).hexdigest()[:8]}.webp", e["cover"])
         self.assertIn(f"releases/download/{tag}/", e["cover"])
 
         # inbox drained, re-homed assets present
         self.assertEqual(self.inbox_names(), [])
         names = {a.name for a in self.client.list_assets(tag)}
         self.assertIn("Test-Mod-1.0.0.zip", names)
-        self.assertIn(f"cover-{hashlib.sha256(image['data']).hexdigest()[:8]}.png", names)
+        self.assertIn(f"cover-{hashlib.sha256(webp_of(image)['data']).hexdigest()[:8]}.webp", names)
 
     def test_no_cover_omits_field(self):
         make_package(self.root / "a.zip")
@@ -622,12 +645,12 @@ class TestIdentity(Base):
         self.set_upload("111", "u2", self.meta("Cool Mod", "2.0", identifier="111.CoolMod"), payload=b"P2")
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
         self.assertEqual(self.catalog_mods()["111.CoolMod"]["cover"], cover)
-        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-2.0.zip")[1]["image"], png)
+        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-2.0.zip")[1]["image"], webp_of(png))
         # zip mode (no metadata) reuses it too
         make_package(self.root / "z.zip", title="Cool Mod", version="3.0", identifier="111.CoolMod")
         self.to_inbox(self.root / "z.zip", "111")
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
-        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-3.0.zip")[1]["image"], png)
+        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-3.0.zip")[1]["image"], webp_of(png))
         # null removes it
         self.set_upload("111", "u4", self.meta("Cool Mod", "4.0", identifier="111.CoolMod", image=None),
                         payload=b"P4")
@@ -642,7 +665,7 @@ class TestIdentity(Base):
         self.set_upload("111", "u6", self.meta("Cool Mod", "6.0", identifier="111.CoolMod", image={
             "mime": "image/jpeg", "data": base64.b64encode(jpeg["data"]).decode("ascii")}), payload=b"P6")
         self.run_process()
-        self.assertTrue(self.catalog_mods()["111.CoolMod"]["cover"].endswith(".jpg"))
+        self.assertTrue(self.catalog_mods()["111.CoolMod"]["cover"].endswith(".webp"))
         # a new mod never inherits a cover
         self.set_upload("111", "u7", self.meta("Other Mod", "1.0"), payload=b"P7")
         self.run_process()
@@ -662,13 +685,13 @@ class TestIdentity(Base):
                         utoc=with_cover("Cool Mod", "2.0", jpeg), payload=b"P2")
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
         self.assertEqual(self.catalog_mods()["111.CoolMod"]["cover"], cover)
-        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-2.0.zip")[1]["image"], png)
+        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-2.0.zip")[1]["image"], webp_of(png))
         # no manifest metadata (zip mode): the package's own trailer is the intent, its cover is kept
         make_package(self.root / "z.zip", title="Cool Mod", version="3.0", identifier="111.CoolMod", image=jpeg)
         self.to_inbox(self.root / "z.zip", "111")
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
-        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-3.0.zip")[1]["image"], jpeg)
-        self.assertTrue(self.catalog_mods()["111.CoolMod"]["cover"].endswith(".jpg"))
+        self.assertEqual(self.stored("111.CoolMod", "Cool-Mod-3.0.zip")[1]["image"], webp_of(jpeg))
+        self.assertTrue(self.catalog_mods()["111.CoolMod"]["cover"].endswith(".webp"))
         # a mod without a current cover falls back to the package's cover
         self.set_upload("111", "u4", self.meta("Bare Mod", "1.0"), payload=b"P4")
         self.run_process()
@@ -676,7 +699,7 @@ class TestIdentity(Base):
         self.set_upload("111", "u5", self.meta("Bare Mod", "2.0", identifier="111.BareMod"),
                         utoc=with_cover("Bare Mod", "2.0", png), payload=b"P5")
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
-        self.assertEqual(self.stored("111.BareMod", "Bare-Mod-2.0.zip")[1]["image"], png)
+        self.assertEqual(self.stored("111.BareMod", "Bare-Mod-2.0.zip")[1]["image"], webp_of(png))
         self.assertIn("cover", self.catalog_mods()["111.BareMod"])
         # rebuild reproduces it from the stored packages
         live = json.loads(self.catalog.read_text(encoding="utf-8"))
@@ -979,7 +1002,7 @@ class TestCatalogConfig(Base):
 
     def test_process_uses_the_config(self):
         cfg = self.write_config({"title": "Processed Title"})
-        self.processor = build.Processor(self.client, OWNER, REPO, {ADMIN}, self.catalog, cfg)
+        self.processor = build.Processor(self.client, OWNER, REPO, {ADMIN}, self.catalog, cfg, cover_encoder=ENCODER)
         self.to_inbox(make_package(self.root / "p.zip"), "111")
         self.run_process()
         doc = self.catalog_doc()
@@ -1239,7 +1262,7 @@ class TestUploadSets(Base):
         self.assertEqual(e["name"], "Edited Title")
         self.assertIn("/cover-", e["cover"])  # image key absent: the package's cover is kept
         _, meta, _ = self.stored_package("555.EditedTitle", "Edited-Title-2.0.0.zip")
-        self.assertEqual(meta["image"]["data"], image["data"])
+        self.assertEqual(meta["image"], webp_of(image))
         self.assertNotEqual(meta["guid"], guid)
 
     def test_metadata_removes_and_adds_a_cover(self):
@@ -1258,9 +1281,9 @@ class TestUploadSets(Base):
         self.set_upload("555", "m-4", self.loose(utoc), self.meta_json(
             version="3.0.0", identifier="555.EditedTitle", image={"mime": "image/jpeg", "data": data}))
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
-        self.assertTrue(self.catalog_mods()["555.EditedTitle"]["cover"].endswith(".jpg"))
+        self.assertTrue(self.catalog_mods()["555.EditedTitle"]["cover"].endswith(".webp"))
         _, meta, _ = self.stored_package("555.EditedTitle", "Edited-Title-3.0.0.zip")
-        self.assertEqual(meta["image"], jpeg)
+        self.assertEqual(meta["image"], webp_of(jpeg))
 
     def test_zip_set_with_metadata_is_rewritten_and_drops_unrelated_members(self):
         guid = str(uuid.uuid4())
@@ -1384,17 +1407,17 @@ class TestUploadSets(Base):
 
     def test_apply_metadata_unit(self):
         meta = build.parse_upload_metadata(json.loads(self.meta_json(guid=None)))
-        out = build.apply_metadata(fake_toc(), meta, None, author="alice", identifier="555.EditedTitle")
+        out = build.apply_metadata(fake_toc(), meta, None, author="alice", identifier="555.EditedTitle", cover_encoder=ENCODER)
         got = build.trailer.read_trailer(out)
         self.assertEqual((got["title"], got["author"], got["identifier"], got["tags"]),
                          ("Edited Title", "alice", "555.EditedTitle", ["Skin"]))
         again = build.apply_metadata(out, build.parse_upload_metadata(json.loads(self.meta_json(title="Second"))),
-                                     build.existing_trailer(out), author="alice", identifier="555.EditedTitle")
+                                     build.existing_trailer(out), author="alice", identifier="555.EditedTitle", cover_encoder=ENCODER)
         a = build.trailer.read_trailer(again)
         self.assertNotEqual(a["guid"], got["guid"])  # a fresh revision GUID on every write
         self.assertEqual((a["title"], a["identifier"]), ("Second", "555.EditedTitle"))  # identifier as given
         # no metadata: the package's own fields survive, author/identifier are forced
-        forced = build.apply_metadata(out, None, build.existing_trailer(out), author="bob", identifier="9.X")
+        forced = build.apply_metadata(out, None, build.existing_trailer(out), author="bob", identifier="9.X", cover_encoder=ENCODER)
         f = build.trailer.read_trailer(forced)
         self.assertEqual((f["title"], f["author"], f["identifier"]), ("Edited Title", "bob", "9.X"))
         # the fallback cover is used only when neither metadata nor the package has one
@@ -1404,10 +1427,10 @@ class TestUploadSets(Base):
             calls.append(1)
             return png
         with_cover = build.apply_metadata(out, None, build.existing_trailer(out), author="a", identifier="1.X",
-                                          fallback_cover=fallback)
-        self.assertEqual(build.trailer.read_trailer(with_cover)["image"], png)
+                                          fallback_cover=fallback, cover_encoder=ENCODER)
+        self.assertEqual(build.trailer.read_trailer(with_cover)["image"], webp_of(png))
         removed = build.apply_metadata(with_cover, {**meta, "image": None}, build.existing_trailer(with_cover),
-                                       author="a", identifier="1.X", fallback_cover=fallback)
+                                       author="a", identifier="1.X", fallback_cover=fallback, cover_encoder=ENCODER)
         self.assertIsNone(build.trailer.read_trailer(removed)["image"])
         self.assertEqual(len(calls), 1)
         # an explicit update (metadata `identifier` -> target), image absent: the
@@ -1416,17 +1439,17 @@ class TestUploadSets(Base):
         upd = {k: v for k, v in meta.items() if k != "image"}
         upd["target"] = "1.X"
         current = build.apply_metadata(with_cover, upd, build.existing_trailer(with_cover),
-                                       author="a", identifier="1.X", fallback_cover=lambda: jpeg)
-        self.assertEqual(build.trailer.read_trailer(current)["image"], jpeg)
+                                       author="a", identifier="1.X", fallback_cover=lambda: jpeg, cover_encoder=ENCODER)
+        self.assertEqual(build.trailer.read_trailer(current)["image"], webp_of(jpeg))
         kept = build.apply_metadata(with_cover, upd, build.existing_trailer(with_cover),
-                                    author="a", identifier="1.X", fallback_cover=lambda: None)
-        self.assertEqual(build.trailer.read_trailer(kept)["image"], png)
+                                    author="a", identifier="1.X", fallback_cover=lambda: None, cover_encoder=ENCODER)
+        self.assertEqual(build.trailer.read_trailer(kept)["image"], webp_of(png))
         # no metadata: the package's own cover still wins
         own = build.apply_metadata(with_cover, None, build.existing_trailer(with_cover),
-                                   author="a", identifier="1.X", fallback_cover=lambda: jpeg)
-        self.assertEqual(build.trailer.read_trailer(own)["image"], png)
+                                   author="a", identifier="1.X", fallback_cover=lambda: jpeg, cover_encoder=ENCODER)
+        self.assertEqual(build.trailer.read_trailer(own)["image"], webp_of(png))
         with self.assertRaises(build.PackageError):
-            build.apply_metadata(fake_toc(), None, None, author="a", identifier="1.X")
+            build.apply_metadata(fake_toc(), None, None, author="a", identifier="1.X", cover_encoder=ENCODER)
 
 
 class TestVerifiedAuthors(Base):

@@ -5,7 +5,7 @@
 | Component | Role |
 |---|---|
 | GitHub Releases | Storage. One release per mod (`mod-<slug>-<hex>`), plus one fixed `inbox` release for incoming uploads |
-| GitHub Actions | Processing. Drains the inbox, validates, re-homes packages, regenerates `site/catalog.json`, deploys Pages |
+| GitHub Actions | Processing. Drains the inbox, validates, converts covers to WebP, re-homes packages, regenerates `site/catalog.json`, deploys Pages |
 | GitHub Pages | Serves `site/` (the page, `config.json`, `catalog.json`) and nothing else; `downloads.json` (per-mod download counts, generated at deploy time) and `tags.json` ride along on each deploy |
 | Cloudflare Worker (`worker/`) | Discord interactions, token and login-code auth, streaming upload pass-through |
 | D1 (`DB`) | Tokens, login codes, daily upload quota, per-user upload status |
@@ -50,6 +50,13 @@ runner (`docs/inbox-pipeline.md`).
   URL-shaped, so moving packages to another host changes `file` only.
 - **No package zips or cover images in git.** Releases are the storage and
   Pages serves only the site plus `catalog.json`.
+- **Every published cover is a still WebP of at most 150 KB.** The runner
+  converts whatever was uploaded (`covers.py`, `docs/build-pipeline.md`).
+- **Python is stdlib only, with one external program.** `build.py` and its
+  modules import only the standard library and install no Python packages;
+  the cover conversion calls ImageMagick, which the workflows install with
+  apt (`.github/actions/install-image-encoder`). Tests inject a fake
+  encoder.
 
 ## Limits that shape the design
 
@@ -59,6 +66,7 @@ runner (`docs/inbox-pipeline.md`).
 | Worker CPU (free plan) | 10 ms | No parsing, hashing or zipping in the Worker |
 | Discord interaction ACK | 3 s | `/discord` handlers make no GitHub calls |
 | GitHub release asset | 2 GiB | Built package zip and reassembled sets are capped here |
+| Cover image | 4 MiB upload, 150 KB published | Uploads convert to a still WebP of at most 150 KB |
 | Daily upload quota per user | 2 GiB by default | Worker answers 429 |
 | GitHub `GITHUB_TOKEN` (fine-grained) | expires, 1 year max | Expired token makes the Worker answer 502 |
 

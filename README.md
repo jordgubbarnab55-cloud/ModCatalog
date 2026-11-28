@@ -40,8 +40,8 @@ folder, and trailer validation is kept in lockstep with the C# reader in
 the ModManager workspace through the conformance fixtures in
 `mod-contract/fixtures/`.
 
-Covers are release assets too — they never consume Pages bandwidth, and
-zips don't either. Only the site (a few KB) and `catalog.json` live on
+Covers are release assets too (always a still WebP of at most 150 KB) — they
+never consume Pages bandwidth, and zips don't either. Only the site (a few KB) and `catalog.json` live on
 Pages.
 
 ## Adding a mod

@@ -77,7 +77,10 @@ accepted package gets its trailer rewritten.
 - **Forced:** `author` = the stamped username (an admin updating someone
   else's mod: the owner's catalog name), `identifier` = the resolved one, and
   a fresh `guid`.
-- **Cover (`image`):**
+- **Cover (`image`):** whichever cover results from the rules below is
+  converted to a still WebP of at most 150 KB before it is written
+  (`docs/build-pipeline.md`, "Cover conversion"). The upload's `image`
+  may be a PNG, JPEG, WebP, GIF or BMP.
   - absent, new mod: keep the package's cover;
   - absent, `metadata` update (`identifier`): keep the mod's **current**
     cover even over the package's own; the package's is used only when the
@@ -86,7 +89,10 @@ accepted package gets its trailer rewritten.
     the current one only when the package has none;
   - `null` removes the cover; an object replaces it.
   A reused cover is downloaded from the mod's release and written into the
-  trailer, so `rebuild` sees it.
+  trailer, so `rebuild` sees it. A reused PNG or JPEG cover (published
+  before the conversion) is converted like any other, so the re-embedded
+  cover is a WebP under a new `cover-<hash>.webp` name; a reused WebP
+  cover is kept byte for byte. Old cover assets stay in the release.
 
 The package zip is then built from the set members plus that `.utoc`
 (`make_package_zip`, deterministic member order). A `.zip` set is re-zipped
@@ -107,7 +113,7 @@ from its set members and unrelated entries are dropped.
 The workflow ensures release `mod_tag(identifier)` exists (title = the mod's
 first name), uploads the zip as `<SafeName>-<version>.zip` (or the next free
 suffix, step 5) with the asset label `<content_hash>:<package_fingerprint>`,
-uploads the cover as `cover-<sha256[:8]>.png|jpg`, and
+uploads the cover as `cover-<sha256[:8]>.webp`, and
 deletes the inbox assets whether or not processing succeeded. GitHub cannot
 move assets between releases, so the package is re-uploaded; runners have the
 bandwidth.

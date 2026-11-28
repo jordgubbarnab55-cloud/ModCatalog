@@ -67,7 +67,7 @@ Written with keys in this order; `tags` omitted when empty, `image` when absent:
 | `guid` | required; RFC 4122 shape, case-insensitive on read, written and reported lowercase |
 | `identifier` | absent/empty = derived `"{author}.{title}"` with all whitespace removed; ≤ 513 |
 | `tags` | ≤ 10, each non-blank and ≤ 32, no case-insensitive duplicates. Structural only — the vocabulary (`tags.json`) is applied by consumers, not here |
-| `image` | `{ "mime": "image/png" \| "image/jpeg", "data": base64 }`, decoded ≤ 4 MiB (`ImageTooLarge`), magic bytes must match the mime (`ImageMimeMismatch`); another mime is `SchemaViolation` |
+| `image` | `{ "mime": "image/png" \| "image/jpeg" \| "image/webp", "data": base64 }`, decoded ≤ 4 MiB (`ImageTooLarge`), magic bytes must match the mime (`ImageMimeMismatch`: PNG `89 50 4E 47 0D 0A 1A 0A`, JPEG `FF D8 FF`, WebP `RIFF`, any 4 size bytes, `WEBP`); another mime is `SchemaViolation` |
 
 All lengths count **UTF-16 code units** (C# `string.Length`, JS `.length`).
 

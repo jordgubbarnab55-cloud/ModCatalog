@@ -1,7 +1,9 @@
 # `build.py` pipeline
 
 `build.py` is stdlib-only Python. It generates `site/catalog.json` from the
-mod releases.
+mod releases. Covers are converted by `covers.py`, which runs the external
+ImageMagick program (the only non-stdlib dependency, see "Cover
+conversion").
 
 ## Commands
 
@@ -180,6 +182,51 @@ package.
 3. That set's `.utoc` has a valid trailer, or the manifest carries `metadata`.
 4. New-mod/update resolution with ownership, not a duplicate of another mod's
    current entry, not an unchanged re-upload (`docs/inbox-pipeline.md`).
+
+## Cover conversion
+
+`apply_metadata` passes whichever cover it ends up with (the manifest's
+`image`, the package's own, or the mod's current one) through
+`convert_cover`, which calls `covers.normalize`. The published cover, in
+the trailer and as the release asset, is always
+`{"mime": "image/webp", ...}`: a **still WebP of at most 150 KB**
+(`covers.MAX_BYTES` = 153600 bytes).
+
+- The format is found by magic bytes (`covers.sniff_format`: PNG, JPEG,
+  WebP, GIF, BMP), never by the declared mime or a file name. Anything
+  else is rejected (`rejections.cover_unrecognized`). The manifest's
+  `image` may declare any of those five mimes and at most 4 MiB
+  (`check_upload_image`; `ImageMimeMismatch` when the bytes are another
+  format).
+- A static WebP already within 150 KB is kept byte for byte. An animated
+  WebP is cut to its first frame inside the container
+  (`covers.webp_first_frame`: its first `ANMF` frame, which must cover
+  the whole canvas, becomes a still file); if that fits it is kept too.
+- Everything else is encoded by ImageMagick with `covers.ImageMagick`:
+  `<fmt>:in[0]` (the explicit coder prefix and frame 0, so an animated
+  GIF or APNG gives its first frame) `-auto-orient` `[-resize N%]`
+  `-strip -define webp:method=6 -define webp:lossless=false -quality Q`
+  `webp:out`, under resource limits (`covers.LIMITS`) and a 90 s timeout.
+  `magick` is used when found, else `convert`, each only when its
+  `-version` says ImageMagick and `-list format` lists WebP.
+- **Step-down:** for each size in `covers.SCALES` = 100, 75, 50, 35, 25
+  (percent of the original dimensions), each quality in
+  `covers.QUALITIES` = 85, 75, 65, 55, 45, 35 is tried in order (the
+  ladder restarts at every size); the first output of at most 150 KB is
+  published. Nothing fitting is `rejections.cover_too_large`.
+- An image the encoder cannot decode (corrupt, limits exceeded, timeout)
+  is `rejections.cover_undecodable` with the encoder's first error line.
+  A missing or WebP-less encoder raises `covers.EncoderUnavailable`, which
+  the run reports as a generic `error:` rejection of that upload.
+- Output is deterministic for a given ImageMagick and libwebp version.
+- `Processor(..., cover_encoder=...)` and `apply_metadata(...,
+  cover_encoder=...)` take any object with `encode(data, fmt, quality,
+  scale)`; the default is `covers.ImageMagick()`. The tests use a fake
+  encoder, and `tests/test_covers.py` runs the real one only when it is
+  on PATH.
+- `cover_name` names a cover `cover-<sha256[:8]>.webp` (`.png` and `.jpg`
+  for covers that were published before the conversion; `rebuild` reads
+  those from the trailers as they are and does not convert).
 
 ## Catalog entries
 

@@ -28,7 +28,8 @@ The browser sends the package bytes **unchanged** and never writes a trailer.
 Metadata travels inside the manifest as its `metadata` object
 (`buildMetadata`):
 
-- `image` omitted: keep the package's cover; `null`: remove it;
+- `image` omitted: keep the package's cover; `null`: remove it; an object
+  `{mime, data}` replaces it (the bytes the editor prepared, below);
 - never a `guid`;
 - `form.targetIdentifier` becomes `identifier`: an update of that mod. Absent
   means a new mod. The Update path sets it.
@@ -118,9 +119,8 @@ Drop or pick one `.zip`, or the loose `.utoc/.ucas/.pak` (+ `.sig`)
 ModManager's `DevelopmentEditor` on the web:
 
 - Fields: Title \*, Author \*, Version, Game version; the 160x160 image picker
-  (PNG or JPEG by magic bytes, hard limit 4 MiB; over 512 KiB it warns and
-  downscales to at most 512 px PNG through a canvas; a small ✕ removes the
-  cover); Description; Tags as toggle chips from `site/tags.json`; then the
+  (PNG, JPEG, WebP, GIF or BMP by magic bytes, hard limit 4 MiB, see
+  "Cover image" below; a small ✕ removes the cover); Description; Tags as toggle chips from `site/tags.json`; then the
   read-only Identifier (`Author.Title`, whitespace removed). The web puts the
   editable tags before the identifier.
 - A live preview card: the page's own `renderCard(mod, {preview: true})`.
@@ -145,6 +145,32 @@ ModManager's `DevelopmentEditor` on the web:
   release URL, never fetched) even when the package carries its own, else the
   package's cover. Untouched sends no `image`, a new pick sends it, ✕ sends
   `null`.
+
+#### Cover image
+
+The server publishes every cover as a still WebP of at most 150 KB
+(`docs/build-pipeline.md`); the editor prepares the same thing where it can
+and always shows, and uploads, the bytes it prepared.
+
+- **The browser can write WebP** (`canEncodeWebp`: `canvas.toBlob(...,
+  'image/webp')` returns a blob of type `image/webp`; Safari returns PNG
+  and fails this): the image is decoded with `createImageBitmap` (an
+  animated image gives its first frame) and `fitCover` steps down the
+  server's ladder: sizes 100, 75, 50, 35, 25 percent of the original
+  dimensions, qualities 0.85, 0.75, 0.65, 0.55, 0.45, 0.35 at each, until
+  the result is at most 150 KB. The picker, the preview card and the
+  upload use that WebP (the info line shows `image/webp` and its size). A
+  static WebP that is already at most 150 KB is kept as it is
+  (`isFinalCover`; an animated one is converted). While it converts the
+  editor says so (`editor.imageConverting`).
+- **It cannot** (or `fitCover` finds nothing that fits): the original is
+  uploaded (still at most 4 MiB), redrawn as an at most 512 px PNG when
+  its longest edge is over 512 px (over 512 KiB it warns first). The
+  preview then shows the original, which is only approximate: the server
+  converts it, and its result is authoritative (an animated GIF previews
+  animated but is published as its first frame).
+- The manifest's `image.mime` is the sniffed mime of the uploaded bytes,
+  so it can be `image/gif` or `image/bmp` in the second case.
 
 ### 6. Confirm and send
 

@@ -119,7 +119,12 @@ trailer (`.utoc` metadata trailer, `trailer-spec.md`).
   **update** (`identifier` present) the mod's **current cover** is kept, even
   when the new package carries its own (written into the stored package) —
   the package's cover is used only when the mod has no current cover.
-  `"image": null` removes it; an object replaces it (PNG or JPEG, ≤ 4 MiB).
+  `"image": null` removes it; an object replaces it. The upload accepts the common
+  formats (PNG, JPEG, WebP, GIF or BMP by `mime`, bytes matching it), decoded
+  ≤ 4 MiB; a server may convert the cover before storing it (ModCatalog stores
+  a still WebP of at most 150 KB, the first frame of an animated image), so the
+  stored trailer `image` can differ from the uploaded one and is limited to the
+  trailer's formats (`trailer-spec.md`).
   An update **without** manifest `metadata` keeps the package's own cover (its
   trailer is the uploader's intent) and reuses the mod's current cover only
   when the package has none.

@@ -125,10 +125,49 @@ export function scaledSize(width, height) {
     : { width: Math.max(1, Math.round((width * IMAGE_MAX_EDGE) / height)), height: IMAGE_MAX_EDGE };
 }
 
-/** "image/png" / "image/jpeg" by magic bytes, else null. */
+const asciiAt = (bytes, at, text) => bytes.length >= at + text.length && [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0));
+
+/** "image/png", "image/jpeg", "image/webp", "image/gif" or "image/bmp" by magic bytes, else null. */
 export function sniffImageMime(bytes) {
   if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((b, i) => bytes[i] === b)) return "image/png";
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (asciiAt(bytes, 0, "RIFF") && asciiAt(bytes, 8, "WEBP")) return "image/webp";
+  if (asciiAt(bytes, 0, "GIF87a") || asciiAt(bytes, 0, "GIF89a")) return "image/gif";
+  if (asciiAt(bytes, 0, "BM") && bytes.length >= 26 && [12, 40, 52, 56, 64, 108, 124].includes(bytes[14] | (bytes[15] << 8) | (bytes[16] << 16) | (bytes[17] << 24))) return "image/bmp";
+  return null;
+}
+
+// The server publishes every cover as a still WebP of at most COVER_MAX_BYTES
+// (build.py, covers.py) and steps quality, then size, in these same steps.
+export const COVER_MAX_BYTES = 150 * 1024;
+export const COVER_QUALITIES = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35];
+export const COVER_SCALES = [1, 0.75, 0.5, 0.35, 0.25];
+
+/** True for a WebP whose VP8X header sets the animation flag. */
+export function webpIsAnimated(bytes) {
+  return asciiAt(bytes, 12, "VP8X") && bytes.length > 20 && (bytes[20] & 0x02) !== 0;
+}
+
+/** A WebP the server keeps byte for byte: still and within COVER_MAX_BYTES. */
+export function isFinalCover(bytes) {
+  return sniffImageMime(bytes) === "image/webp" && !webpIsAnimated(bytes) && bytes.length <= COVER_MAX_BYTES;
+}
+
+/** The first WebP within COVER_MAX_BYTES, trying every quality of COVER_QUALITIES
+ *  at each size of COVER_SCALES in order (scales are fractions of width x height).
+ *  `encode(width, height, quality)` resolves to the encoded bytes, or null when
+ *  the browser cannot write WebP. Returns the bytes, or null when none fits or
+ *  encoding is unavailable. */
+export async function fitCover(width, height, encode) {
+  for (const scale of COVER_SCALES) {
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+    for (const quality of COVER_QUALITIES) {
+      const bytes = await encode(w, h, quality);
+      if (!bytes) return null;
+      if (bytes.length <= COVER_MAX_BYTES) return bytes;
+    }
+  }
   return null;
 }
 

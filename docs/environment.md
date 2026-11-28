@@ -26,7 +26,11 @@ account names in tests and scripts are acceptable.
 - Windows Python 3.14 reads text as cp1252 by default. Read and write JSON and
   text with `encoding="utf-8"` explicitly. Console output of non-ASCII (em
   dashes) is mangled; files on disk are fine.
-- `build.py` and `trailer.py` stay stdlib-only.
+- `build.py`, `trailer.py` and `covers.py` stay stdlib-only. `covers.py`
+  runs ImageMagick (`magick`, or `convert` when it is ImageMagick) for
+  covers; without it on PATH (the usual state of this machine) the
+  real-encoder tests skip and `build.py process` of an upload with a
+  cover is rejected with the encoder-unavailable error.
 
 ## Paths
 

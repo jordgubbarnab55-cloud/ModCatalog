@@ -13,11 +13,13 @@ merges and deploys never race.
 - `permissions: contents: write, pages: write, id-token: write`.
 - Steps:
   1. checkout, setup-python 3.12;
-  2. `python build.py process --from-inbox --results-file inbox-results.json`
+  2. the `install-image-encoder` composite action (ImageMagick, for the
+     cover conversion);
+  3. `python build.py process --from-inbox --results-file inbox-results.json`
      with `GH_TOKEN: ${{ github.token }}` and `ADMIN_DISCORD_IDS` from the
      repository variable;
-  3. the `commit-and-deploy` composite action;
-  4. after the deploy, `python build.py announce --results
+  4. the `commit-and-deploy` composite action;
+  5. after the deploy, `python build.py announce --results
      inbox-results.json` with `if: always()` and `continue-on-error: true`.
      It reads the secrets `DISCORD_BOT_TOKEN` and `UPLOAD_RESULTS_SECRET` and
      the repository variables `FORUM_CHANNEL_ID`, `FORUM_TAG_IDS`, `SITE_URL`
@@ -27,14 +29,15 @@ merges and deploys never race.
 ## `rebuild.yml`
 
 `workflow_dispatch`. Runs `python build.py rebuild`, then
-`commit-and-deploy`.
+`commit-and-deploy`. It converts no covers, so it does not install the
+encoder.
 
 ## `seed-legacy.yml`
 
 A one-off `workflow_dispatch` with required inputs `uid` and `username` (a
 Discord account). Runs `python build.py process --from-dir legacy-assets
 --as-uid … --as-username …`, which seeds the packages as that account, then
-`commit-and-deploy`.
+`commit-and-deploy`. It installs the encoder first, like `process-inbox.yml`.
 
 ## `deploy-site.yml`
 
@@ -71,6 +74,14 @@ repository activity; any upload or deploy refreshes the counts too.
 - Then runs the `deploy-site` action. The deploy happens in the same run
   because a commit pushed with `GITHUB_TOKEN` does not trigger other
   workflows.
+
+## `.github/actions/install-image-encoder`
+
+Runs `sudo apt-get update` and `sudo apt-get install -y imagemagick`
+(with its recommended packages, which carry the WebP coder), then lists the formats of `magick`
+(or `convert`) and fails the job unless WebP is among them. Used by every
+workflow that runs `build.py process` (`process-inbox.yml`,
+`seed-legacy.yml`); `covers.py` needs it there (`docs/build-pipeline.md`).
 
 ## `.github/actions/deploy-site`
 

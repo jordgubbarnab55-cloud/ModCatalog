@@ -32,8 +32,10 @@ Specified in `mod-contract/trailer-spec.md`: binary v1, appended at exactly
 to 64 KiB. Magic `"UEMODMET"` followed by a compact UTF-8 JSON payload:
 
 `schema`, `title`, `author`, `description`, `version`, `game_version`, `guid`,
-`identifier`, plus optional `tags` and a base64 `image` (PNG or JPEG, at most
-4 MiB). Trailer v1 holds **one** cover image; more would need a schema change
+`identifier`, plus optional `tags` and a base64 `image` (PNG, JPEG or WebP, at
+most 4 MiB; the magic bytes must match the mime, a WebP is `RIFF`, four size
+bytes, `WEBP`). This catalog stores only WebP covers (`docs/build-pipeline.md`),
+but reads packages whose trailer carries a PNG or JPEG. Trailer v1 holds **one** cover image; more would need a schema change
 in lockstep with the C# reference.
 
 In this catalog `author` and `identifier` are verified

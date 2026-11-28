@@ -34,6 +34,7 @@ ALIGN = 65536
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"fixture-png-bytes"
 JPEG = b"\xff\xd8\xff" + b"fixture-jpeg-bytes"
+WEBP = b"RIFF" + bytes([26, 0, 0, 0]) + b"WEBP" + b"fixture-webp-bytes"
 
 GUID = "3f2b8c1e-5a4d-4e6f-9b0a-1c2d3e4f5a6b"
 GUID2 = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
@@ -258,6 +259,11 @@ def main() -> None:
          ok(len(base), meta("Jpeg Mod", "A", "", "1", GUID, image=("image/jpeg", JPEG))),
          "JPEG cover")
 
+    webp = canonical_payload("Webp Mod", "A", "", "1", GUID, image=("image/webp", WEBP))
+    read("webp-image.utoc", base + trailer(webp),
+         ok(len(base), meta("Webp Mod", "A", "", "1", GUID, image=("image/webp", WEBP))),
+         "WebP cover")
+
     real_with = real + trailer(simple)
     read("real-ue56-signed-with-trailer.utoc", real_with, ok(len(real), simple_meta),
          "real UE 5.6 encrypted + signed container with a trailer at TocEnd")
@@ -345,9 +351,16 @@ def main() -> None:
     read("image-mime-mismatch.utoc",
          base + trailer(canonical_payload("T", "A", "", "1", GUID, image=("image/png", JPEG))),
          err("ImageMimeMismatch"), "PNG mime with JPEG bytes")
+    read("image-webp-mime-mismatch.utoc",
+         base + trailer(canonical_payload("T", "A", "", "1", GUID, image=("image/webp", PNG))),
+         err("ImageMimeMismatch"), "WebP mime with PNG bytes")
+    read("image-webp-riff-not-webp.utoc",
+         base + trailer(canonical_payload("T", "A", "", "1", GUID,
+                                          image=("image/webp", b"RIFF" + bytes(4) + b"WAVE"))),
+         err("ImageMimeMismatch"), "RIFF container that is not WEBP")
     read("image-unsupported-mime.utoc",
          base + trailer(canonical_payload("T", "A", "", "1", GUID, image=("image/gif", b"GIF89a"))),
-         err("SchemaViolation"), "only image/png and image/jpeg")
+         err("SchemaViolation"), "only image/png, image/jpeg and image/webp")
     read("image-bad-base64.utoc",
          base + trailer(raw_payload({"schema": 1, "title": "T", "author": "A", "version": "1",
                                      "guid": GUID, "image": {"mime": "image/png", "data": "@@@"}})),

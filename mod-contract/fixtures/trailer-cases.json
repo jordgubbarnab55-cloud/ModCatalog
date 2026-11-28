@@ -128,6 +128,29 @@
       }
     },
     {
+      "file": "webp-image.utoc",
+      "note": "WebP cover",
+      "expect": {
+        "result": "trailer",
+        "offset": 144,
+        "metadata": {
+          "title": "Webp Mod",
+          "author": "A",
+          "description": "",
+          "version": "1",
+          "game_version": "",
+          "guid": "3f2b8c1e-5a4d-4e6f-9b0a-1c2d3e4f5a6b",
+          "identifier": "A.WebpMod",
+          "tags": [],
+          "image": {
+            "mime": "image/webp",
+            "size": 30,
+            "sha256": "eb21a0bf92be9479f50e8e075ca7db5fd671b412ad843f7e91b8f0aec0507218"
+          }
+        }
+      }
+    },
+    {
       "file": "real-ue56-signed-with-trailer.utoc",
       "note": "real UE 5.6 encrypted + signed container with a trailer at TocEnd",
       "expect": {
@@ -432,8 +455,24 @@
       }
     },
     {
+      "file": "image-webp-mime-mismatch.utoc",
+      "note": "WebP mime with PNG bytes",
+      "expect": {
+        "result": "error",
+        "kind": "ImageMimeMismatch"
+      }
+    },
+    {
+      "file": "image-webp-riff-not-webp.utoc",
+      "note": "RIFF container that is not WEBP",
+      "expect": {
+        "result": "error",
+        "kind": "ImageMimeMismatch"
+      }
+    },
+    {
       "file": "image-unsupported-mime.utoc",
-      "note": "only image/png and image/jpeg",
+      "note": "only image/png, image/jpeg and image/webp",
       "expect": {
         "result": "error",
         "kind": "SchemaViolation"

@@ -36,6 +36,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Covers are converted to WebP by an external encoder (covers.py).
+      - name: Install the cover image encoder
+        uses: ./.github/actions/install-image-encoder
+
       # Drain the inbox: validate each package, re-home it to its mod's release,
       # merge into site/catalog.json. Invalid packages are rejected and
       # removed without blocking the rest of the run. The outcome events

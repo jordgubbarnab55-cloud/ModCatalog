@@ -40,6 +40,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Covers are converted to WebP by an external encoder (covers.py).
+      - name: Install the cover image encoder
+        uses: ./.github/actions/install-image-encoder
+
       - name: Seed the example mods
         run: python build.py process --from-dir legacy-assets --as-uid "$AS_UID" --as-username "$AS_USERNAME"
 
