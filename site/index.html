@@ -445,6 +445,10 @@
     .lbx-value { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lbx-tags { display: grid; grid-template-columns: 48px 1fr; flex: 1 1 auto; min-width: 0; }
     .lbx-tags .wrap { display: flex; flex-wrap: wrap; }
+    /* As tall as a tag chip (2px padding + 1px border, same font size), so
+       the label, the first line of chips and the row's Downloads pair share
+       one centre line. */
+    .lbx-tags > .lbx-label { padding: 3px 0; }
     .lbx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
     .lbx-pair { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
     .lbx-dl { flex: none; margin-left: auto; }
