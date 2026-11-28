@@ -126,8 +126,8 @@ test("buildMetadata: fields, trimming, no guid, the target identifier and the th
 test("confirmText and titleFromBase", () => {
   assert.equal(confirmText(" Mod ", "1.2"), "Upload “Mod” v1.2 to the catalog?");
   assert.equal(confirmText("Mod", ""), "Upload “Mod” to the catalog?");
-  assert.equal(doneText("Mod", "1.2"), "Done — “Mod” v1.2 is now in the catalog.");
-  assert.equal(doneText("Mod", ""), "Done — “Mod” is now in the catalog.");
+  assert.equal(doneText("Mod", "1.2"), "Done. “Mod” v1.2 is now in the catalog.");
+  assert.equal(doneText("Mod", ""), "Done. “Mod” is now in the catalog.");
   assert.equal(titleFromBase("pakchunk_my-mod"), "pakchunk my mod");
 });
 

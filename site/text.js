@@ -120,7 +120,7 @@ export const TEXT = {
     updateDetailOne: "Publish a new version of one of your {count} mod.",
     updateDetailOther: "Publish a new version of one of your {count} mods.",
     updateDetailNone: "Publish a new version of a mod you uploaded.",
-    noOwnMods: "You haven't uploaded any mods yet. To update a mod you need to have previously uploaded one.",
+    noOwnMods: "To update a mod you need to have previously uploaded one.",
   },
 
   // Choosing which of your mods to update.
@@ -144,7 +144,7 @@ export const TEXT = {
   package: {
     label: "Package",
     heading: "Choose your package",
-    hint: "One .zip, or the loose .utoc / .ucas / .pak files of a single mod.",
+    hint: "One .zip, or the loose .utoc / .ucas / .pak files of the mod.",
     dropHeadline: "Drop the package here",
     dropHeadlineAgain: "Drop another package here",
     dropDetail: "or click to choose files",
@@ -152,7 +152,7 @@ export const TEXT = {
     zoneLabelAfterError: "Choose a different package. {error}",
     readingLabel: "Reading the package",
     reading: "Reading the package…",
-    readingDetail: "{selection} — {size}",
+    readingDetail: "{selection} - {size}",
     readFailed: "That package could not be read: {message}",
     notReadableZip: "That file is not a readable zip ({detail}).",
     tocInvalid: "That .utoc is not a valid UE container table ({detail}).",
@@ -168,21 +168,21 @@ export const TEXT = {
   // Why a picked set of files is not a package.
   selection: {
     nothing: "Pick a .zip, or the .utoc / .ucas / .pak files of one mod.",
-    wrongTypes: "Only a .zip, or .utoc / .ucas / .pak (+ .sig) files, are accepted.",
+    wrongTypes: "Only a .zip, or .utoc / .ucas / .pak files, are accepted.",
     zipAndLoose: "Pick a .zip or the loose files, not both.",
     manyZips: "One .zip per upload.",
     zipTooLarge: "That zip is over 2 GiB, the catalog's package limit.",
     duplicateName: "The same file name appears twice.",
-    badFiles: "Pick exactly the .utoc, .ucas and .pak (+ optional .sig) files of one mod.",
+    badFiles: "Pick exactly the .utoc, .ucas and .pak files of one mod.",
     nameMismatch: "The files must share one name (mod.utoc, mod.ucas, mod.pak).",
-    incomplete: "A file is missing: a mod needs its .utoc, .ucas and .pak.",
+    incomplete: "A file is missing: a mod needs .utoc, .ucas, .pak. Please try again.",
     looseTooLarge: "Those files total over 2 GiB, the catalog's package limit.",
   },
 
   // Why a zip cannot be used (shapeProblem) and what is wrong with a broken one.
   zip: {
     unsafePath: "The zip has a member with an unsafe path.",
-    multipleSets: "The zip holds more than one .utoc/.ucas/.pak set — one mod per package.",
+    multipleSets: "The zip holds more than one .utoc/.ucas/.pak set. Max one mod per package.",
     incompleteSet: "The zip has no complete .utoc/.ucas/.pak set sharing one name.",
     notAZip: "not a zip file",
     zip64Missing: "the ZIP64 end of central directory is missing",
@@ -212,15 +212,15 @@ export const TEXT = {
     imageLabel: "Image",
     titlePlaceholder: "Mod name",
     authorPlaceholder: "Author",
-    versionPlaceholder: "e.g. 1.2",
-    gameVersionPlaceholder: "e.g. 28.02.0",
+    versionPlaceholder: "e.g. 1.2.3",
+    gameVersionPlaceholder: "e.g. 9.2.0",
     descriptionPlaceholder: "What does the mod do?",
     identifierPlaceholder: "auto-filled (Author.Title)",
     previewTitle: "Mod name",
     previewAuthor: "Author",
     forcedFieldTitle: "Set by the catalog",
     imagePickerLabel: "Mod image (PNG or JPEG)",
-    imagePickerLabelCurrent: "Mod image: {label} (kept unless you choose another PNG or JPEG)",
+    imagePickerLabelCurrent: "Mod image: {label} (kept unless you choose another image)",
     currentCover: "Current cover",
     imageInfo: "{mime} · {kib} KiB",
     removeImage: "Remove the image",
@@ -249,14 +249,14 @@ export const TEXT = {
     backToEditor: "Back to the editor",
     hashing: "Checking {name}…",
     uploadingFile: "Uploading {name}…",
-    uploadingPart: "Uploading {name} — part {part}/{count}…",
+    uploadingPart: "Uploading {name} - part {part}/{count}…",
     uploadingDetails: "Uploading the details…",
     failed: "The upload failed: {message}",
     processingHeading: "Your mod is now processing",
     uploadedNew: "“{title}” is now uploaded",
     uploadedUpdate: "The update of “{title}” is now uploaded",
-    done: "Done — “{title}” is now in the catalog.",
-    doneWithVersion: "Done — “{title}” v{version} is now in the catalog.",
+    done: "Done. “{title}” is now in the catalog.",
+    doneWithVersion: "Done. “{title}” v{version} is now in the catalog.",
   },
 
   // What the page says for a Worker (or network) reply. The page picks its
@@ -268,7 +268,7 @@ export const TEXT = {
     // an upload request
     upload: {
       "202": "Your mod is now being processed. It will be visible both here and on Discord in a little bit.",
-      "400": "The server rejected the upload: send one .zip, or the .utoc/.ucas/.pak (+.sig) files of one mod.",
+      "400": "The server rejected the upload: send one .zip, or the .utoc/.ucas/.pak files of one mod.",
       "401": "Token is not valid. Get a fresh one in Discord with /token.",
       "411": "The browser could not send the file size. Please try again.",
       "413": "One upload was over 100 MB. Upload the loose .utoc/.ucas/.pak files instead of a big .zip.",
