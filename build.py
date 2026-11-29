@@ -1526,6 +1526,11 @@ class Processor:
             try:
                 success, result, event = self._process_item(src, entries,
                                                           datetime.now(timezone.utc))
+            except covers.EncoderUnavailable as ex:
+                # Not the upload's fault: it stays in the inbox for the next run.
+                print(f"::error::{src.label} left in the inbox: the cover encoder is unavailable ({ex})",
+                      file=sys.stderr)
+                continue
             except Exception as ex:  # a client hiccup must not strand the rest
                 src.delete()
                 success, result, event = False, None, rejected_event(src.uploader, src.key, bot_text("rejections.error", error=ex))

@@ -1,16 +1,29 @@
 name: Install the cover image encoder
 
-# Installs ImageMagick, the external program covers.py calls to turn uploaded
-# images into WebP. Every workflow that runs `build.py process` needs it.
-# Fails the job when the installed ImageMagick cannot write WebP.
+# Starts installing ImageMagick, the external program covers.py calls to turn
+# uploaded images into WebP, in the background and returns at once, so the
+# job only waits for it when a cover actually needs converting. When the
+# install finishes it writes `ok` (ImageMagick can write WebP) or `fail` to
+# the file named by COVER_ENCODER_STATUS (renamed into place, so a reader
+# never sees it half written); covers.py waits for that file. The install's
+# output goes to `log` next to it. Every workflow that runs
+# `build.py process` uses it.
 
 runs:
   using: composite
   steps:
-    - name: Install ImageMagick
+    - name: Start installing ImageMagick
       shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y imagemagick
-        if command -v magick >/dev/null; then magick -list format; else convert -list format; fi | grep -E '^ *WEBP\*? ' \
-          || { echo "::error::ImageMagick has no WebP support"; exit 1; }
+        dir="$RUNNER_TEMP/cover-encoder"
+        mkdir -p "$dir"
+        echo "COVER_ENCODER_STATUS=$dir/status" >> "$GITHUB_ENV"
+        nohup bash -c '
+          dir="$1"
+          if {
+            sudo apt-get update &&
+            sudo apt-get install -y imagemagick &&
+            { if command -v magick >/dev/null; then magick -list format; else convert -list format; fi; } | grep -E "^ *WEBP\*? "
+          } > "$dir/log" 2>&1; then echo ok > "$dir/status.tmp"; else echo fail > "$dir/status.tmp"; fi
+          mv "$dir/status.tmp" "$dir/status"
+        ' _ "$dir" < /dev/null > /dev/null 2>&1 &

@@ -17,6 +17,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
 
 MAX_BYTES = 150 * 1024
 MAX_EDGE = 1024
@@ -32,6 +33,13 @@ LIMITS = ("-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk
           "-limit", "area", "100MP", "-limit", "width", "16KP", "-limit", "height", "16KP",
           "-limit", "time", "60")
 RUN_TIMEOUT = 90
+
+# On the runner ImageMagick installs in the background
+# (.github/actions/install-image-encoder); this environment variable names the
+# file it writes `ok` or `fail` to when done. The encoder waits for it at most
+# INSTALL_WAIT seconds, and only once a cover needs encoding.
+STATUS_ENV = "COVER_ENCODER_STATUS"
+INSTALL_WAIT = 300
 
 _BMP_DIB_SIZES = (12, 40, 52, 56, 64, 108, 124)
 
@@ -159,12 +167,14 @@ def webp_first_frame(data: bytes) -> bytes:
 
 class ImageMagick:
     """Encodes the first frame of an image to a lossy WebP through the
-    `magick` (ImageMagick 7) or `convert` (ImageMagick 6) command line. `run`
-    and `which` are injectable for tests."""
+    `magick` (ImageMagick 7) or `convert` (ImageMagick 6) command line. `run`,
+    `which`, `env` and `sleep` are injectable for tests."""
 
-    def __init__(self, run=subprocess.run, which=shutil.which):
+    def __init__(self, run=subprocess.run, which=shutil.which, env=os.environ, sleep=time.sleep):
         self._run = run
         self._which = which
+        self._env = env
+        self._sleep = sleep
         self._command: str | None = None
 
     def _call(self, args: list[str]):
@@ -176,6 +186,7 @@ class ImageMagick:
         ships a disk utility of that name) is skipped."""
         if self._command is not None:
             return self._command
+        self._wait_for_install()
         for name in ("magick", "convert"):
             path = self._which(name)
             if not path:
@@ -193,6 +204,25 @@ class ImageMagick:
                 return path
             raise EncoderUnavailable(f"{path} has no WebP support")
         raise EncoderUnavailable("ImageMagick is not installed")
+
+    def _wait_for_install(self) -> None:
+        """Blocks until the background install named by STATUS_ENV has
+        finished; raises EncoderUnavailable when it failed or does not finish
+        within INSTALL_WAIT seconds. Returns at once when STATUS_ENV is unset."""
+        path = self._env.get(STATUS_ENV)
+        if not path:
+            return
+        waited = 0.0
+        while not os.path.exists(path):
+            if waited >= INSTALL_WAIT:
+                raise EncoderUnavailable(f"the ImageMagick install did not finish within {INSTALL_WAIT} s")
+            self._sleep(0.5)
+            waited += 0.5
+        with open(path, encoding="utf-8") as f:
+            status = f.read().strip()
+        if status != "ok":
+            log = os.path.join(os.path.dirname(path), "log")
+            raise EncoderUnavailable(f"the ImageMagick install failed (see {log})")
 
     def available(self) -> bool:
         try:

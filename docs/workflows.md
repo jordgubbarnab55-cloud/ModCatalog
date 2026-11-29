@@ -77,11 +77,16 @@ repository activity; any upload or deploy refreshes the counts too.
 
 ## `.github/actions/install-image-encoder`
 
-Runs `sudo apt-get update` and `sudo apt-get install -y imagemagick`
-(with its recommended packages, which carry the WebP coder), then lists the formats of `magick`
-(or `convert`) and fails the job unless WebP is among them. Used by every
-workflow that runs `build.py process` (`process-inbox.yml`,
-`seed-legacy.yml`); `covers.py` needs it there (`docs/build-pipeline.md`).
+Starts `sudo apt-get update` and `sudo apt-get install -y imagemagick`
+(with its recommended packages, which carry the WebP coder) in the
+background and returns at once; it sets `COVER_ENCODER_STATUS` to a file
+under `$RUNNER_TEMP/cover-encoder/`. When the install is done it checks
+that `magick` (or `convert`) lists WebP and writes `ok` or `fail` there
+(the install output is in `log` beside it). `covers.py` waits for that
+file only when a cover needs encoding, so a run whose covers are already
+final WebPs (or that has no covers) never waits for the install. Used by
+every workflow that runs `build.py process` (`process-inbox.yml`,
+`seed-legacy.yml`; `docs/build-pipeline.md`).
 
 ## `.github/actions/deploy-site`
 

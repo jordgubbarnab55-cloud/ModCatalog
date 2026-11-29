@@ -220,8 +220,11 @@ the trailer and as the release asset, is always
   published. Nothing fitting is `rejections.cover_too_large`.
 - An image the encoder cannot decode (corrupt, limits exceeded, timeout)
   is `rejections.cover_undecodable` with the encoder's first error line.
-  A missing or WebP-less encoder raises `covers.EncoderUnavailable`, which
-  the run reports as a generic `error:` rejection of that upload.
+  On the runner the encoder first waits for the background install
+  (`COVER_ENCODER_STATUS`, at most `covers.INSTALL_WAIT` = 300 s). A
+  missing, WebP-less or failed encoder raises `covers.EncoderUnavailable`;
+  the run then leaves that upload in the inbox untouched (no event, an
+  `::error::` annotation) for the next run and carries on with the rest.
 - Output is deterministic for a given ImageMagick and libwebp version.
 - `Processor(..., cover_encoder=...)` and `apply_metadata(...,
   cover_encoder=...)` take any object with `encode(data, fmt, quality,

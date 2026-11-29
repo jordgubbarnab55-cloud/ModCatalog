@@ -11,8 +11,10 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import random
 import struct
+import tempfile
 import types
 import unittest
 import zlib
@@ -275,6 +277,41 @@ class TestImageMagick(unittest.TestCase):
         self.assertEqual(calls[-1].count("-resize"), 1)
         self.assertIn(f"{covers.MAX_EDGE}x{covers.MAX_EDGE}>", calls[-1])
 
+    def test_no_status_variable_means_no_wait(self):
+        slept = []
+        enc = covers.ImageMagick(run=self.fake_run([]), which=lambda n: f"/usr/bin/{n}", env={}, sleep=slept.append)
+        enc.command()
+        self.assertEqual(slept, [])
+
+    def test_waits_for_the_background_install(self):
+        with tempfile.TemporaryDirectory() as td:
+            status = os.path.join(td, "status")
+            slept = []
+
+            def sleep(seconds):
+                slept.append(seconds)
+                if len(slept) == 3:
+                    with open(status, "w") as f:
+                        f.write("ok")
+            enc = covers.ImageMagick(run=self.fake_run([]), which=lambda n: f"/usr/bin/{n}",
+                                     env={covers.STATUS_ENV: status}, sleep=sleep)
+            self.assertEqual(enc.command(), "/usr/bin/magick")
+            self.assertEqual(len(slept), 3)
+
+    def test_a_failed_or_endless_install_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as td:
+            status = os.path.join(td, "status")
+            with open(status, "w") as f:
+                f.write("fail")
+            enc = covers.ImageMagick(run=self.fake_run([]), which=lambda n: f"/usr/bin/{n}",
+                                     env={covers.STATUS_ENV: status}, sleep=lambda s: None)
+            with self.assertRaisesRegex(covers.EncoderUnavailable, "install failed"):
+                enc.command()
+            enc = covers.ImageMagick(run=self.fake_run([]), which=lambda n: f"/usr/bin/{n}",
+                                     env={covers.STATUS_ENV: os.path.join(td, "never")}, sleep=lambda s: None)
+            with self.assertRaisesRegex(covers.EncoderUnavailable, "did not finish"):
+                enc.command()
+
     def test_prefers_magick_and_falls_back_to_convert(self):
         calls = []
         self.assertEqual(self.make(calls).command(), "/usr/bin/magick")
@@ -416,6 +453,27 @@ class TestCoverPipeline(Base):
         self.to_inbox(self.root / "z.zip", "111")
         self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
         self.assertEqual(self.stored_image("Cool-Mod-1.0.zip"), webp_of({"data": JPEG}))
+
+    def test_an_unavailable_encoder_leaves_the_upload_in_the_inbox(self):
+        self.processor.cover_encoder = covers.ImageMagick(which=lambda n: None)
+        self.set_upload("111", "u1", self.meta(image=self.image("image/png", PNG)))
+        before = self.inbox_names()
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            summary = self.run_process()
+        self.assertEqual(summary, {"ok": 0, "rejected": 0})
+        self.assertEqual(self.inbox_names(), before)
+        self.assertEqual(self.processor.results, [])
+        self.assertIn("left in the inbox", err.getvalue())
+
+    def test_a_browser_converted_cover_never_needs_the_encoder(self):
+        class Untouchable:
+            def encode(self, *args):
+                raise AssertionError("the encoder was called")
+        self.processor.cover_encoder = Untouchable()
+        cover = still_webp(500, w=800, h=600)
+        self.set_upload("111", "u1", self.meta(image=self.image("image/webp", cover)))
+        self.assertEqual(self.run_process(), {"ok": 1, "rejected": 0})
+        self.assertEqual(self.stored_image("Cool-Mod-1.0.zip"), {"mime": "image/webp", "data": cover})
 
     def test_an_undecodable_cover_rejects_the_upload(self):
         class Failing:
