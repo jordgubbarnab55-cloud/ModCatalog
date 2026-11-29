@@ -148,19 +148,20 @@ ModManager's `DevelopmentEditor` on the web:
 
 #### Cover image
 
-The server publishes every cover as a still WebP of at most 150 KB
-(`docs/build-pipeline.md`); the editor prepares the same thing where it can
+The server publishes every cover as a still WebP of at most 150 KB and
+1024 px on its longest edge (`docs/build-pipeline.md`); the editor prepares the same thing where it can
 and always shows, and uploads, the bytes it prepared.
 
 - **The browser can write WebP** (`canEncodeWebp`: `canvas.toBlob(...,
   'image/webp')` returns a blob of type `image/webp`; Safari returns PNG
   and fails this): the image is decoded with `createImageBitmap` (an
   animated image gives its first frame) and `fitCover` steps down the
-  server's ladder: sizes 100, 75, 50, 35, 25 percent of the original
-  dimensions, qualities 0.85, 0.75, 0.65, 0.55, 0.45, 0.35 at each, until
+  server's ladder: sizes 100, 75, 50, 35, 25 percent of the image after
+  it is shrunk to 1024 px on its longest edge (`capToEdge`; never
+  enlarged), qualities 0.85, 0.75, 0.65, 0.55, 0.45, 0.35 at each, until
   the result is at most 150 KB. The picker, the preview card and the
   upload use that WebP (the info line shows `image/webp` and its size). A
-  static WebP that is already at most 150 KB is kept as it is
+  static WebP that is already at most 150 KB and 1024 px is kept as it is
   (`isFinalCover`; an animated one is converted). While it converts the
   editor says so (`editor.imageConverting`).
 - **It cannot** (or `fitCover` finds nothing that fits): the original is

@@ -190,7 +190,8 @@ package.
 `convert_cover`, which calls `covers.normalize`. The published cover, in
 the trailer and as the release asset, is always
 `{"mime": "image/webp", ...}`: a **still WebP of at most 150 KB**
-(`covers.MAX_BYTES` = 153600 bytes).
+(`covers.MAX_BYTES` = 153600 bytes) **and 1024 px on its longest edge**
+(`covers.MAX_EDGE`). A larger image is shrunk to fit, never refused.
 
 - The format is found by magic bytes (`covers.sniff_format`: PNG, JPEG,
   WebP, GIF, BMP), never by the declared mime or a file name. Anything
@@ -198,19 +199,22 @@ the trailer and as the release asset, is always
   `image` may declare any of those five mimes and at most 4 MiB
   (`check_upload_image`; `ImageMimeMismatch` when the bytes are another
   format).
-- A static WebP already within 150 KB is kept byte for byte. An animated
+- A static WebP already within 150 KB whose header
+  (`covers.webp_dimensions`) shows at most 1024 px on its longest edge is
+  kept byte for byte. An animated
   WebP is cut to its first frame inside the container
   (`covers.webp_first_frame`: its first `ANMF` frame, which must cover
   the whole canvas, becomes a still file); if that fits it is kept too.
 - Everything else is encoded by ImageMagick with `covers.ImageMagick`:
   `<fmt>:in[0]` (the explicit coder prefix and frame 0, so an animated
-  GIF or APNG gives its first frame) `-auto-orient` `[-resize N%]`
+  GIF or APNG gives its first frame) `-auto-orient` `-resize 1024x1024>`
+  (shrinks only) `[-resize N%]`
   `-strip -define webp:method=6 -define webp:lossless=false -quality Q`
   `webp:out`, under resource limits (`covers.LIMITS`) and a 90 s timeout.
   `magick` is used when found, else `convert`, each only when its
   `-version` says ImageMagick and `-list format` lists WebP.
 - **Step-down:** for each size in `covers.SCALES` = 100, 75, 50, 35, 25
-  (percent of the original dimensions), each quality in
+  (percent of the image after the 1024 px cap), each quality in
   `covers.QUALITIES` = 85, 75, 65, 55, 45, 35 is tried in order (the
   ladder restarts at every size); the first output of at most 150 KB is
   published. Nothing fitting is `rejections.cover_too_large`.

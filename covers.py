@@ -1,5 +1,5 @@
 """Cover normalization: every published cover is a non-animated WebP of at
-most `MAX_BYTES`.
+most `MAX_BYTES`, at most `MAX_EDGE` pixels on its longest edge.
 
 The conversion is done by ImageMagick, an external program the runner
 installs with apt (`.github/actions/install-image-encoder`); this module
@@ -19,10 +19,11 @@ import subprocess
 import tempfile
 
 MAX_BYTES = 150 * 1024
+MAX_EDGE = 1024
 
-# Quality steps are tried at each size, from the original size down. A size
-# step is a percentage of the original dimensions; the quality ladder restarts
-# at every size.
+# Quality steps are tried at each size, from the full size down. A size step
+# is a percentage of the image after it is shrunk to fit MAX_EDGE; the quality
+# ladder restarts at every size.
 QUALITIES = (85, 75, 65, 55, 45, 35)
 SCALES = (100, 75, 50, 35, 25)
 
@@ -96,6 +97,25 @@ def is_static_webp(data: bytes) -> bool:
     if chunks[0][0] == b"VP8X" and (chunks[0][2] < 10 or data[chunks[0][1]] & 0x02):
         return False
     return any(c[0] in (b"VP8 ", b"VP8L") for c in chunks)
+
+
+def webp_dimensions(data: bytes) -> tuple[int, int] | None:
+    """(width, height) of a still WebP from its VP8X, VP8L or VP8 header, or
+    None when the header is not readable."""
+    chunks = _chunks(data)
+    if not chunks:
+        return None
+    fourcc, at, size = chunks[0]
+    if fourcc == b"VP8X" and size >= 10:
+        return (int.from_bytes(data[at + 4:at + 7], "little") + 1,
+                int.from_bytes(data[at + 7:at + 10], "little") + 1)
+    if fourcc == b"VP8L" and size >= 5 and data[at] == 0x2F:
+        bits = int.from_bytes(data[at + 1:at + 5], "little")
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if fourcc == b"VP8 " and size >= 10 and data[at + 3:at + 6] == bytes((0x9D, 0x01, 0x2A)):
+        return (int.from_bytes(data[at + 6:at + 8], "little") & 0x3FFF,
+                int.from_bytes(data[at + 8:at + 10], "little") & 0x3FFF)
+    return None
 
 
 def _chunk(fourcc: bytes, payload: bytes) -> bytes:
@@ -183,15 +203,16 @@ class ImageMagick:
 
     def encode(self, data: bytes, fmt: str, quality: int, scale: int) -> bytes:
         """WebP bytes of `data` (sniffed format `fmt`): first frame only,
-        EXIF orientation applied, metadata stripped, scaled to `scale` percent
-        of its dimensions when below 100. CoverError(undecodable) when the
+        EXIF orientation applied, metadata stripped, shrunk to fit `MAX_EDGE`
+        and then scaled to `scale` percent when below 100. CoverError(undecodable) when the
         input cannot be decoded."""
         command = self.command()
         with tempfile.TemporaryDirectory() as td:
             src, dst = os.path.join(td, "in"), os.path.join(td, "out.webp")
             with open(src, "wb") as f:
                 f.write(data)
-            args = [command, *LIMITS, f"{fmt}:{src}[0]", "-auto-orient"]
+            args = [command, *LIMITS, f"{fmt}:{src}[0]", "-auto-orient",
+                    "-resize", f"{MAX_EDGE}x{MAX_EDGE}>"]
             if scale < 100:
                 args += ["-resize", f"{scale}%"]
             args += ["-strip", "-define", "webp:method=6", "-define", "webp:lossless=false",
@@ -210,9 +231,10 @@ class ImageMagick:
 
 
 def normalize(data: bytes, encoder) -> bytes:
-    """The published form of a cover: a still WebP of at most `MAX_BYTES`.
+    """The published form of a cover: a still WebP of at most `MAX_BYTES` and
+    `MAX_EDGE` pixels on its longest edge.
 
-    A static WebP already within the limit is kept byte for byte; an animated
+    A static WebP already within both limits is kept byte for byte; an animated
     WebP is reduced to its first frame first. Anything else is encoded
     (first frame only) with `encoder.encode(data, fmt, quality, scale)`,
     trying every quality of `QUALITIES` at each size of `SCALES` in order and
@@ -222,7 +244,8 @@ def normalize(data: bytes, encoder) -> bytes:
         raise CoverError("unrecognized")
     if fmt == "webp":
         data = webp_first_frame(data)
-        if is_static_webp(data) and len(data) <= MAX_BYTES:
+        dims = webp_dimensions(data)
+        if is_static_webp(data) and len(data) <= MAX_BYTES and dims and max(dims) <= MAX_EDGE:
             return data
     for scale in SCALES:
         for quality in QUALITIES:

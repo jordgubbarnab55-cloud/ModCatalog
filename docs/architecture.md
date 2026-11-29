@@ -50,8 +50,9 @@ runner (`docs/inbox-pipeline.md`).
   URL-shaped, so moving packages to another host changes `file` only.
 - **No package zips or cover images in git.** Releases are the storage and
   Pages serves only the site plus `catalog.json`.
-- **Every published cover is a still WebP of at most 150 KB.** The runner
-  converts whatever was uploaded (`covers.py`, `docs/build-pipeline.md`).
+- **Every published cover is a still WebP of at most 150 KB and 1024 px on
+  its longest edge.** The runner converts whatever was uploaded, shrinking
+  larger images (`covers.py`, `docs/build-pipeline.md`).
 - **Python is stdlib only, with one external program.** `build.py` and its
   modules import only the standard library and install no Python packages;
   the cover conversion calls ImageMagick, which the workflows install with

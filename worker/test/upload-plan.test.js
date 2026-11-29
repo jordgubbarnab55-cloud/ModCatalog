@@ -9,7 +9,7 @@ import {
   deriveIdentifier, resolveForm, buildMetadata, confirmText, doneText, titleFromBase,
   PART_SIZE, partCount, partRange, buildManifest, planRequests, sha256Hex, findPublishedMod,
   MAX_PACKAGE_BYTES, IMAGE_HARD_LIMIT, IMAGE_WARN_BYTES,
-  COVER_MAX_BYTES, COVER_QUALITIES, COVER_SCALES, webpIsAnimated, isFinalCover, fitCover,
+  COVER_MAX_BYTES, COVER_MAX_EDGE, COVER_QUALITIES, COVER_SCALES, webpIsAnimated, isFinalCover, fitCover, capToEdge,
 } from "../../site/upload-lib.js";
 
 const f = (name, size = 100) => ({ name, size });
@@ -103,12 +103,27 @@ test("webpIsAnimated reads the VP8X animation flag", () => {
   assert.equal(webpIsAnimated(webp(0x12)), true);
 });
 
-test("isFinalCover: a still WebP within 150 KB is kept as it is", () => {
-  assert.equal(isFinalCover(webp()), true);
-  assert.equal(isFinalCover(webp(0x12)), false);
-  assert.equal(isFinalCover(webp(null, COVER_MAX_BYTES)), true);
-  assert.equal(isFinalCover(webp(null, COVER_MAX_BYTES + 1)), false);
-  assert.equal(isFinalCover(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])), false);
+test("isFinalCover: a still WebP within 150 KB and 1024 px is kept as it is", () => {
+  assert.equal(COVER_MAX_EDGE, 1024);
+  assert.equal(isFinalCover(webp(), 640, 480), true);
+  assert.equal(isFinalCover(webp(0x12), 640, 480), false);
+  assert.equal(isFinalCover(webp(null, COVER_MAX_BYTES), 640, 480), true);
+  assert.equal(isFinalCover(webp(null, COVER_MAX_BYTES + 1), 640, 480), false);
+  assert.equal(isFinalCover(webp(), 1024, 1024), true);
+  assert.equal(isFinalCover(webp(), 1025, 10), false);
+  assert.equal(isFinalCover(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), 10, 10), false);
+});
+
+test("capToEdge shrinks to 1024 px on the longest edge and never enlarges", () => {
+  assert.deepEqual(capToEdge(2400, 1600), { width: 1024, height: 683 });
+  assert.deepEqual(capToEdge(1000, 3000), { width: 341, height: 1024 });
+  assert.deepEqual(capToEdge(640, 480), { width: 640, height: 480 });
+});
+
+test("fitCover starts from the image shrunk to 1024 px", async () => {
+  const sizes = [];
+  await fitCover(4000, 2000, async (w, h) => { sizes.push([w, h]); return new Uint8Array(10); });
+  assert.deepEqual(sizes, [[1024, 512]]);
 });
 
 test("fitCover steps quality down before the size", async () => {

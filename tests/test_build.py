@@ -101,7 +101,7 @@ def make_image(kind: str = "png") -> dict:
 
 def fake_webp(data: bytes) -> bytes:
     """A structurally valid still WebP that is a pure function of its input."""
-    payload = hashlib.sha256(data).digest()
+    payload = bytes((0, 0, 0, 0x9D, 0x01, 0x2A)) + (4).to_bytes(2, "little") + (3).to_bytes(2, "little")         + hashlib.sha256(data).digest()
     body = b"WEBP" + b"VP8 " + len(payload).to_bytes(4, "little") + payload
     return b"RIFF" + len(body).to_bytes(4, "little") + body
 

@@ -37,8 +37,13 @@ def riff(*chunks: bytes) -> bytes:
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
-def still_webp(size: int = 32) -> bytes:
-    return riff(chunk(b"VP8 ", bytes(size)))
+def vp8_header(w: int = 4, h: int = 3) -> bytes:
+    """A VP8 key-frame header: frame tag, start code, 14-bit width and height."""
+    return bytes((0, 0, 0, 0x9D, 0x01, 0x2A)) + w.to_bytes(2, "little") + h.to_bytes(2, "little")
+
+
+def still_webp(size: int = 32, w: int = 4, h: int = 3) -> bytes:
+    return riff(chunk(b"VP8 ", vp8_header(w, h) + bytes(size)))
 
 
 def vp8x(flags: int, w: int = 4, h: int = 3) -> bytes:
@@ -130,6 +135,25 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(covers.normalize(data, enc), data)
         self.assertEqual(enc.calls, [])
 
+    def test_a_small_webp_over_the_edge_limit_is_re_encoded(self):
+        data = still_webp(1000, w=covers.MAX_EDGE + 1, h=10)
+        enc = SizedEncoder(lambda q, s: 100)
+        out = covers.normalize(data, enc)
+        self.assertNotEqual(out, data)
+        self.assertEqual(enc.calls, [("webp", covers.QUALITIES[0], 100)])
+
+    def test_a_webp_at_the_edge_limit_is_kept(self):
+        data = still_webp(1000, w=covers.MAX_EDGE, h=covers.MAX_EDGE)
+        self.assertEqual(covers.normalize(data, SizedEncoder(lambda q, s: 1)), data)
+
+    def test_webp_dimensions(self):
+        self.assertEqual(covers.webp_dimensions(still_webp(w=640, h=480)), (640, 480))
+        self.assertEqual(covers.webp_dimensions(riff(vp8x(0x10, 2000, 1000), chunk(b"VP8 ", b"abc"))), (2000, 1000))
+        bits = (300 - 1) | ((200 - 1) << 14)
+        self.assertEqual(covers.webp_dimensions(riff(chunk(b"VP8L", b"/" + bits.to_bytes(4, "little")))), (300, 200))
+        self.assertIsNone(covers.webp_dimensions(riff(chunk(b"VP8 ", bytes(12)))))
+        self.assertIsNone(covers.webp_dimensions(PNG))
+
     def test_first_attempt_is_the_top_quality_at_full_size(self):
         enc = SizedEncoder(lambda q, s: 100)
         out = covers.normalize(PNG, enc)
@@ -164,7 +188,7 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(enc.calls, [("webp", 85, 100)])
 
     def test_an_animated_webp_that_fits_becomes_its_first_frame_without_the_encoder(self):
-        frame = chunk(b"VP8 ", b"first")
+        frame = chunk(b"VP8 ", vp8_header() + b"first")
         enc = SizedEncoder(lambda q, s: 1)
         self.assertEqual(covers.normalize(animated_webp(frame), enc), riff(frame))
         self.assertEqual(enc.calls, [])
@@ -239,16 +263,17 @@ class TestImageMagick(unittest.TestCase):
         src = args[len(covers.LIMITS) + 1]
         self.assertRegex(src, r"^png:.*in\[0\]$")
         tail = args[len(covers.LIMITS) + 2:]
-        self.assertEqual(tail[:3], ["-auto-orient", "-resize", "50%"])
+        self.assertEqual(tail[:5], ["-auto-orient", "-resize", f"{covers.MAX_EDGE}x{covers.MAX_EDGE}>", "-resize", "50%"])
         self.assertIn("-strip", tail)
         self.assertEqual(tail[tail.index("-quality") + 1], "65")
         self.assertTrue(tail[-1].startswith("webp:"))
         self.assertEqual(args[1:1 + len(covers.LIMITS)], list(covers.LIMITS))
 
-    def test_full_size_has_no_resize(self):
+    def test_full_size_only_shrinks_to_the_edge_limit(self):
         calls = []
         self.make(calls).encode(JPEG, "jpeg", 85, 100)
-        self.assertNotIn("-resize", calls[-1])
+        self.assertEqual(calls[-1].count("-resize"), 1)
+        self.assertIn(f"{covers.MAX_EDGE}x{covers.MAX_EDGE}>", calls[-1])
 
     def test_prefers_magick_and_falls_back_to_convert(self):
         calls = []

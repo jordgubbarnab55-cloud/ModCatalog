@@ -70,8 +70,9 @@ owner's deployment runbook.
   dependencies, the site has no build step, framework or CDN. The one
   exception is the external ImageMagick program `covers.py` runs to convert
   covers to WebP; workflows that run `build.py process` install it with apt.
-- Every published cover is a still WebP of at most 150 KB, whatever was
-  uploaded.
+- Every published cover is a still WebP of at most 150 KB and 1024 px on
+  its longest edge, whatever was uploaded (larger images are shrunk, never
+  refused for their size).
 - The Python and JS trailer implementations stay in lockstep with the C#
   reference through the shared fixtures; when they disagree the C# wins.
   The one known gap: the contract allows `image/webp` covers, which the C#

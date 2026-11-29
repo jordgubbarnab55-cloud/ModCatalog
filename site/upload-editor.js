@@ -45,12 +45,13 @@ function drawn(bitmap, width, height) {
 }
 
 /** The bytes to upload and show. With WebP encoding: a still WebP of at most
- *  150 KB (a static WebP already that small is kept as it is). Without it: the
- *  original, redrawn as an at most 512 px PNG when it is over 512 KiB. */
+ *  150 KB and 1024 px on its longest edge (larger images are shrunk; a static
+ *  WebP already within both is kept as it is). Without it: the original,
+ *  redrawn as an at most 512 px PNG when it is over 512 KiB. */
 async function prepareCover(bytes, mime, webp) {
-  if (webp && isFinalCover(bytes)) return { data: bytes, mime };
   const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
   try {
+    if (webp && isFinalCover(bytes, bitmap.width, bitmap.height)) return { data: bytes, mime };
     if (webp) {
       const fitted = await fitCover(bitmap.width, bitmap.height, async (width, height, quality) => {
         const blob = await new Promise((resolve) => drawn(bitmap, width, height).toBlob(resolve, "image/webp", quality));

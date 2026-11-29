@@ -138,8 +138,10 @@ export function sniffImageMime(bytes) {
 }
 
 // The server publishes every cover as a still WebP of at most COVER_MAX_BYTES
-// (build.py, covers.py) and steps quality, then size, in these same steps.
+// and COVER_MAX_EDGE pixels on its longest edge (build.py, covers.py), and
+// steps quality, then size, in these same steps.
 export const COVER_MAX_BYTES = 150 * 1024;
+export const COVER_MAX_EDGE = 1024;
 export const COVER_QUALITIES = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35];
 export const COVER_SCALES = [1, 0.75, 0.5, 0.35, 0.25];
 
@@ -148,17 +150,27 @@ export function webpIsAnimated(bytes) {
   return asciiAt(bytes, 12, "VP8X") && bytes.length > 20 && (bytes[20] & 0x02) !== 0;
 }
 
-/** A WebP the server keeps byte for byte: still and within COVER_MAX_BYTES. */
-export function isFinalCover(bytes) {
-  return sniffImageMime(bytes) === "image/webp" && !webpIsAnimated(bytes) && bytes.length <= COVER_MAX_BYTES;
+/** A WebP the server keeps byte for byte: still, within COVER_MAX_BYTES and
+ *  (by its decoded `width` x `height`) within COVER_MAX_EDGE. */
+export function isFinalCover(bytes, width, height) {
+  return sniffImageMime(bytes) === "image/webp" && !webpIsAnimated(bytes) && bytes.length <= COVER_MAX_BYTES
+    && Math.max(width, height) <= COVER_MAX_EDGE;
+}
+
+/** `width` x `height` shrunk to fit COVER_MAX_EDGE on the longest edge; never enlarged. */
+export function capToEdge(width, height) {
+  const k = Math.min(1, COVER_MAX_EDGE / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
 }
 
 /** The first WebP within COVER_MAX_BYTES, trying every quality of COVER_QUALITIES
- *  at each size of COVER_SCALES in order (scales are fractions of width x height).
+ *  at each size of COVER_SCALES in order (scales are fractions of width x height
+ *  after `capToEdge`).
  *  `encode(width, height, quality)` resolves to the encoded bytes, or null when
  *  the browser cannot write WebP. Returns the bytes, or null when none fits or
  *  encoding is unavailable. */
 export async function fitCover(width, height, encode) {
+  ({ width, height } = capToEdge(width, height));
   for (const scale of COVER_SCALES) {
     const w = Math.max(1, Math.round(width * scale));
     const h = Math.max(1, Math.round(height * scale));
