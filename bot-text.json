@@ -9,12 +9,12 @@
     "signout_button": "Sign out everywhere"
   },
   "replies": {
-    "token": "## 🔑 Your upload token:\n```\n{token}\n```\n**This token is only shown once. Copy it before you dismiss this message.**\nIf you need a new token, or want to revoke your existing one, just regenerate a new one. The old one becomes invalid.",
+    "token": "## 🔑 Your upload token:\n```\n{token}\n```\n**This token is only shown once. Copy it before you dismiss this message.**\nIf you need a new token, or want to revoke your existing one, just regenerate a new one.",
     "missing_username": "I couldn't find your Discord account name, so I can't sign you in.",
     "clicking_too_fast": "You're clicking too fast, try again in a minute.",
     "login_link": "This link signs you in to the catalog uploader. It works once and expires in 5 minutes. Don't share it.",
     "login_link_button": "Open the uploader",
-    "signed_out": "Signed out everywhere. Your /token token and all browser sessions are revoked."
+    "signed_out": "Signed out everywhere. Your /token and all browser sessions are now revoked."
   },
   "status": {
     "empty": "You haven't uploaded anything yet. Use **Upload or update a mod** to share one.",
